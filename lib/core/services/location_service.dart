@@ -3,35 +3,30 @@ import 'package:geolocator/geolocator.dart';
 class LocationService {
   /// Captura la ubicación GPS actual en tiempo real
   static Future<Position?> getCurrentLocation() async {
-    bool serviceEnabled;
-    LocationPermission permission;
+    try {
+      final serviceEnabled = await Geolocator.isLocationServiceEnabled();
 
-    // Verificar si el servicio de ubicación está habilitado
-    serviceEnabled = await Geolocator.isLocationServiceEnabled();
-    if (!serviceEnabled) {
-      return null;
-    }
-
-    permission = await Geolocator.checkPermission();
-    if (permission == LocationPermission.denied) {
-      permission = await Geolocator.requestPermission();
-      if (permission == LocationPermission.denied) {
+      if (!serviceEnabled) {
         return null;
       }
-    }
 
-    if (permission == LocationPermission.deniedForever) {
-      return null;
-    }
+      LocationPermission permission = await Geolocator.checkPermission();
 
-    try {
+      if (permission == LocationPermission.denied) {
+        permission = await Geolocator.requestPermission();
+      }
+
+      if (permission == LocationPermission.denied ||
+          permission == LocationPermission.deniedForever) {
+        return null;
+      }
+
       return await Geolocator.getCurrentPosition(
         desiredAccuracy: LocationAccuracy.high,
-        timeLimit: const Duration(seconds: 10),
+        timeLimit: const Duration(seconds: 20),
       );
     } catch (_) {
-      // Fallback a última ubicación conocida si falla el posicionamiento en tiempo real
-      return await Geolocator.getLastKnownPosition();
+      return null;
     }
   }
 }

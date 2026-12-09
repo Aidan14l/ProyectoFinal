@@ -19,22 +19,24 @@ class ClientModel {
     return ClientModel(
       id: json['id']?.toString() ?? json['_id']?.toString(),
       rnc: json['rnc']?.toString() ?? json['cedula']?.toString() ?? '',
-      name: json['name']?.toString() ?? json['nombre']?.toString() ?? json['razon_social']?.toString() ?? '',
+      name:
+          json['nombre']?.toString() ??
+          json['razon_social']?.toString() ??
+          json['name']?.toString() ??
+          '',
       email: json['email']?.toString() ?? json['correo']?.toString(),
-      phone: json['phone']?.toString() ?? json['telefono']?.toString(),
-      address: json['address']?.toString() ?? json['direccion']?.toString(),
+      phone: json['telefono']?.toString() ?? json['phone']?.toString(),
+      address: json['direccion']?.toString() ?? json['address']?.toString(),
     );
   }
 
   Map<String, dynamic> toJson() {
     return {
-      if (id != null) 'id': id,
       'rnc': rnc,
-      'name': name,
       'nombre': name,
       'email': email,
-      'phone': phone,
-      'address': address,
+      'telefono': phone,
+      'direccion': address,
     };
   }
 

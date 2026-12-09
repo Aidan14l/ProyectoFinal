@@ -1,9 +1,11 @@
 import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:image_picker/image_picker.dart';
+
 import '../../models/invoice_model.dart';
 import '../../services/invoice_service.dart';
 import '../../core/services/camera_service.dart';
@@ -21,67 +23,109 @@ class _InvoiceDetailScreenState extends State<InvoiceDetailScreen> {
   final InvoiceService _invoiceService = InvoiceService();
   late InvoiceModel _currentInvoice;
   bool _isCheckingStatus = false;
+  bool _isLoadingDetail = false;
   XFile? _attachedPhoto;
 
   @override
   void initState() {
     super.initState();
     _currentInvoice = widget.invoice;
+    _loadDetail();
   }
 
-  void _checkStatus() async {
-    if (_currentInvoice.id == null) return;
+  void _message(String message) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context)
+        .showSnackBar(SnackBar(content: Text(message)));
+  }
 
-    setState(() {
-      _isCheckingStatus = true;
-    });
-
+  Future<void> _loadDetail() async {
+    final id = _currentInvoice.id;
+    if (id == null || _isLoadingDetail || _isCheckingStatus) return;
+    setState(() => _isLoadingDetail = true);
     try {
-      final updated = await _invoiceService.checkDgiiStatus(_currentInvoice.id!);
-      setState(() {
-        _currentInvoice = updated;
-        _isCheckingStatus = false;
-      });
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Estado actualizado: ${_currentInvoice.status}')),
-      );
+      final detail = await _invoiceService.getInvoiceById(id);
+      if (!mounted) return;
+      setState(() => _currentInvoice = detail);
     } catch (e) {
-      setState(() {
-        _isCheckingStatus = false;
-      });
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Error al verificar estado: $e'), backgroundColor: Colors.red),
-      );
+      _message('No se pudo cargar el detalle: $e');
+    } finally {
+      if (mounted) setState(() => _isLoadingDetail = false);
     }
   }
 
-  void _openPdf() async {
-    final pdf = _currentInvoice.pdfUrl;
-    if (pdf != null && pdf.isNotEmpty) {
-      final uri = Uri.parse(pdf);
-      if (await canLaunchUrl(uri)) {
-        await launchUrl(uri, mode: LaunchMode.externalApplication);
-      } else {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('No se pudo abrir el enlace del PDF.')),
-        );
-      }
-    } else {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Esta factura no tiene archivo PDF disponible.')),
-      );
+  Future<void> _checkStatus() async {
+    final id = _currentInvoice.id;
+    if (id == null || _isCheckingStatus || _isLoadingDetail) return;
+    setState(() => _isCheckingStatus = true);
+    try {
+      await _invoiceService.checkDgiiStatus(id);
+      final detail = await _invoiceService.getInvoiceById(id);
+      if (!mounted) return;
+      setState(() => _currentInvoice = detail);
+      _message('Estado actualizado: ${_currentInvoice.status}');
+    } catch (e) {
+      _message('Error al verificar estado: $e');
+    } finally {
+      if (mounted) setState(() => _isCheckingStatus = false);
     }
+  }
+
+  Uri? get _pdfUri {
+    final pdf = _currentInvoice.pdfUrl;
+    if (pdf == null || pdf.trim().isEmpty) return null;
+    final uri = Uri.tryParse(pdf.trim());
+    if (uri == null) return null;
+    final resolved = Uri.parse('https://factura.ia3x.com/apix/')
+        .resolveUri(uri);
+    if (resolved.scheme != 'https' && resolved.scheme != 'http') return null;
+    return resolved;
+  }
+
+  Future<void> _openPdf() async {
+    final uri = _pdfUri;
+    if (uri == null) {
+      _message('PDF no disponible.');
+      return;
+    }
+    await _openLink(uri);
+  }
+
+  Future<void> _openLink(Uri uri) async {
+    try {
+      if (!await launchUrl(uri, mode: LaunchMode.externalApplication)) {
+        _message('No se pudo abrir el enlace.');
+      }
+    } catch (e) {
+      _message('Error al abrir enlace: $e');
+    }
+  }
+
+  Future<void> _openMap() async {
+    final lat = _currentInvoice.latitude;
+    final lng = _currentInvoice.longitude;
+    if (lat == null || lng == null) return;
+    await _openLink(
+      Uri.https('www.google.com', '/maps/search/', {
+        'api': '1',
+        'query': '$lat,$lng',
+      }),
+    );
   }
 
   void _shareInvoice() {
-    final text = 'Facturación Electrónica DGII (e-CF)\n'
+    final text =
+        'Facturación Electrónica DGII (e-CF)\n'
         'Comprobante: ${_currentInvoice.encf ?? "Tipo " + _currentInvoice.encfType}\n'
         'Cliente: ${_currentInvoice.clientName}\n'
         'Total: RD\$ ${_currentInvoice.total.toStringAsFixed(2)}\n'
         'Estado: ${_currentInvoice.status}\n'
-        '${_currentInvoice.pdfUrl != null ? "Ver PDF: " + _currentInvoice.pdfUrl! : ""}';
+        '${_pdfUri != null ? "Ver PDF: $_pdfUri" : ""}';
 
-    Share.share(text, subject: 'Comprobante Electrónico ${_currentInvoice.encf ?? ""}');
+    Share.share(
+      text,
+      subject: 'Comprobante Electrónico ${_currentInvoice.encf ?? ""}',
+    );
   }
 
   void _attachPhoto() async {
@@ -104,17 +148,23 @@ class _InvoiceDetailScreenState extends State<InvoiceDetailScreen> {
       ),
     );
 
+    if (!mounted) return;
     if (source != null) {
       final img = source == ImageSource.camera
           ? await CameraService.takePhoto()
           : await CameraService.pickImageFromGallery();
 
+      if (!mounted) return;
       if (img != null) {
         setState(() {
           _attachedPhoto = img;
         });
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Foto adjuntada a la factura con éxito.')),
+          const SnackBar(
+            content: Text(
+              'Foto seleccionada temporalmente. No se ha guardado en la factura.',
+            ),
+          ),
         );
       }
     }
@@ -133,7 +183,7 @@ class _InvoiceDetailScreenState extends State<InvoiceDetailScreen> {
             tooltip: 'Compartir Factura',
             onPressed: _shareInvoice,
           ),
-          if (_currentInvoice.pdfUrl != null)
+          if (_pdfUri != null)
             IconButton(
               icon: const Icon(Icons.picture_as_pdf),
               tooltip: 'Ver PDF',
@@ -146,6 +196,7 @@ class _InvoiceDetailScreenState extends State<InvoiceDetailScreen> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
+            if (_isLoadingDetail) const LinearProgressIndicator(),
             // Encabezado e-NCF y Estado
             Card(
               elevation: 3,
@@ -154,26 +205,51 @@ class _InvoiceDetailScreenState extends State<InvoiceDetailScreen> {
                 child: Column(
                   children: [
                     Text(
-                      _currentInvoice.encf ?? 'Tipo ${_currentInvoice.encfType}',
-                      style: const TextStyle(fontSize: 22, fontWeight: FontWeight.bold, color: Colors.blueAccent),
+                      _currentInvoice.encf ??
+                          'Tipo ${_currentInvoice.encfType}',
+                      style: const TextStyle(
+                        fontSize: 22,
+                        fontWeight: FontWeight.bold,
+                        color: Colors.blueAccent,
+                      ),
                     ),
                     const SizedBox(height: 6),
                     Chip(
                       label: Text(
                         'Estado DGII: ${_currentInvoice.status}',
-                        style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold),
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontWeight: FontWeight.bold,
+                        ),
                       ),
-                      backgroundColor: _currentInvoice.status.toLowerCase() == 'aceptado'
+                      backgroundColor:
+                          _currentInvoice.status.toLowerCase() == 'aceptado'
                           ? Colors.green
-                          : (_currentInvoice.status.toLowerCase() == 'rechazado' ? Colors.red : Colors.orange),
+                          : (_currentInvoice.status.toLowerCase() == 'rechazado'
+                                ? Colors.red
+                                : Colors.orange),
                     ),
                     const SizedBox(height: 8),
                     ElevatedButton.icon(
-                      onPressed: _isCheckingStatus ? null : _checkStatus,
+                      onPressed:
+                          _isCheckingStatus ||
+                              _isLoadingDetail ||
+                              _currentInvoice.id == null ||
+                              _currentInvoice.isFinal
+                          ? null
+                          : _checkStatus,
                       icon: _isCheckingStatus
-                          ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2))
+                          ? const SizedBox(
+                              width: 16,
+                              height: 16,
+                              child: CircularProgressIndicator(strokeWidth: 2),
+                            )
                           : const Icon(Icons.refresh),
-                      label: const Text('Consultar Estado en DGII'),
+                      label: Text(
+                        _currentInvoice.isFinal
+                            ? 'Estado final'
+                            : 'Consultar Estado en DGII',
+                      ),
                     ),
                   ],
                 ),
@@ -188,12 +264,23 @@ class _InvoiceDetailScreenState extends State<InvoiceDetailScreen> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    const Text('Datos del Cliente:', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
+                    const Text(
+                      'Datos del Cliente:',
+                      style: TextStyle(
+                        fontWeight: FontWeight.bold,
+                        fontSize: 16,
+                      ),
+                    ),
                     const Divider(),
-                    Text('Nombre / Razón Social: ${_currentInvoice.clientName}'),
+                    Text(
+                      'Nombre / Razón Social: ${_currentInvoice.clientName}',
+                    ),
                     Text('RNC / Cédula: ${_currentInvoice.clientRnc}'),
-                    Text('Fecha de Emisión: ${dateFormat.format(_currentInvoice.createdAt)}'),
-                    if (_currentInvoice.trackId != null) Text('TrackId DGII: ${_currentInvoice.trackId}'),
+                    Text(
+                      'Fecha de Emisión: ${dateFormat.format(_currentInvoice.createdAt)}',
+                    ),
+                    if (_currentInvoice.trackId != null)
+                      Text('TrackId DGII: ${_currentInvoice.trackId}'),
                   ],
                 ),
               ),
@@ -201,7 +288,8 @@ class _InvoiceDetailScreenState extends State<InvoiceDetailScreen> {
             const SizedBox(height: 12),
 
             // Ubicación GPS
-            if (_currentInvoice.latitude != null && _currentInvoice.longitude != null)
+            if (_currentInvoice.latitude != null &&
+                _currentInvoice.longitude != null)
               Card(
                 child: Padding(
                   padding: const EdgeInsets.all(12.0),
@@ -215,6 +303,11 @@ class _InvoiceDetailScreenState extends State<InvoiceDetailScreen> {
                           style: const TextStyle(fontWeight: FontWeight.w500),
                         ),
                       ),
+                      IconButton(
+                        onPressed: _openMap,
+                        icon: const Icon(Icons.map_outlined),
+                        tooltip: 'Abrir mapa',
+                      ),
                     ],
                   ),
                 ),
@@ -222,7 +315,10 @@ class _InvoiceDetailScreenState extends State<InvoiceDetailScreen> {
             const SizedBox(height: 12),
 
             // Tabla de ítems
-            const Text('Ítems Facturados:', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
+            const Text(
+              'Ítems Facturados:',
+              style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
+            ),
             const SizedBox(height: 8),
             _currentInvoice.items.isEmpty
                 ? const Text('Sin detalle de ítems.')
@@ -234,10 +330,20 @@ class _InvoiceDetailScreenState extends State<InvoiceDetailScreen> {
                       final item = _currentInvoice.items[idx];
                       return Card(
                         child: ListTile(
-                          title: Text(item.productName, style: const TextStyle(fontWeight: FontWeight.bold)),
-                          subtitle: Text('${item.quantity} x RD\$ ${item.price.toStringAsFixed(2)} | ITBIS: RD\$ ${item.itbis.toStringAsFixed(2)}'),
-                          trailing: Text('RD\$ ${item.total.toStringAsFixed(2)}',
-                              style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15)),
+                          title: Text(
+                            item.productName,
+                            style: const TextStyle(fontWeight: FontWeight.bold),
+                          ),
+                          subtitle: Text(
+                            '${item.quantity} x RD\$ ${item.price.toStringAsFixed(2)} | ITBIS: RD\$ ${item.itbis.toStringAsFixed(2)}',
+                          ),
+                          trailing: Text(
+                            'RD\$ ${item.total.toStringAsFixed(2)}',
+                            style: const TextStyle(
+                              fontWeight: FontWeight.bold,
+                              fontSize: 15,
+                            ),
+                          ),
                         ),
                       );
                     },
@@ -255,24 +361,40 @@ class _InvoiceDetailScreenState extends State<InvoiceDetailScreen> {
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
                         const Text('Subtotal:'),
-                        Text('RD\$ ${_currentInvoice.subtotal.toStringAsFixed(2)}'),
+                        Text(
+                          'RD\$ ${_currentInvoice.subtotal.toStringAsFixed(2)}',
+                        ),
                       ],
                     ),
                     const SizedBox(height: 4),
                     Row(
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
-                        const Text('ITBIS (18%):'),
-                        Text('RD\$ ${_currentInvoice.itbis.toStringAsFixed(2)}'),
+                        const Text('ITBIS:'),
+                        Text(
+                          'RD\$ ${_currentInvoice.itbis.toStringAsFixed(2)}',
+                        ),
                       ],
                     ),
                     const Divider(height: 16),
                     Row(
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
-                        const Text('TOTAL:', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 18)),
-                        Text('RD\$ ${_currentInvoice.total.toStringAsFixed(2)}',
-                            style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 20, color: Colors.blueAccent)),
+                        const Text(
+                          'TOTAL:',
+                          style: TextStyle(
+                            fontWeight: FontWeight.bold,
+                            fontSize: 18,
+                          ),
+                        ),
+                        Text(
+                          'RD\$ ${_currentInvoice.total.toStringAsFixed(2)}',
+                          style: const TextStyle(
+                            fontWeight: FontWeight.bold,
+                            fontSize: 20,
+                            color: Colors.blueAccent,
+                          ),
+                        ),
                       ],
                     ),
                   ],
@@ -288,7 +410,13 @@ class _InvoiceDetailScreenState extends State<InvoiceDetailScreen> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    const Text('Adjunto / Comprobante Físico:', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 15)),
+                    const Text(
+                      'Foto temporal / Comprobante físico:',
+                      style: TextStyle(
+                        fontWeight: FontWeight.bold,
+                        fontSize: 15,
+                      ),
+                    ),
                     const SizedBox(height: 8),
                     if (_attachedPhoto != null)
                       ClipRRect(
@@ -303,7 +431,11 @@ class _InvoiceDetailScreenState extends State<InvoiceDetailScreen> {
                     OutlinedButton.icon(
                       onPressed: _attachPhoto,
                       icon: const Icon(Icons.camera_alt_outlined),
-                      label: Text(_attachedPhoto == null ? 'Adjuntar Foto / Firma' : 'Cambiar Foto'),
+                      label: Text(
+                        _attachedPhoto == null
+                            ? 'Adjuntar Foto / Firma'
+                            : 'Cambiar Foto',
+                      ),
                     ),
                   ],
                 ),
@@ -326,7 +458,7 @@ class _InvoiceDetailScreenState extends State<InvoiceDetailScreen> {
                     ),
                   ),
                 ),
-                if (_currentInvoice.pdfUrl != null) ...[
+                if (_pdfUri != null) ...[
                   const SizedBox(width: 12),
                   Expanded(
                     child: ElevatedButton.icon(
