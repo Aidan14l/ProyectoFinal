@@ -101,7 +101,7 @@ flutter:
   #       - asset: fonts/TrajanPro_Bold.ttf
   #         weight: 700
   #
-  # dart run flutter_launcher_icons
+  # CODIGO PARA EL ICONO DE LA APLICACION AQUI!!!!-->   dart run flutter_launcher_icons  
   # 
   
 flutter_launcher_icons:
