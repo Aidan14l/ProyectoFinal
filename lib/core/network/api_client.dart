@@ -6,13 +6,11 @@ import 'api_exception.dart';
 
 class ApiClient {
   final StorageService _storageService = StorageService();
-  
-  /// Callback opcional invocado cuando la API retorna HTTP 401 (token expirado)
+
+  /// Se invoca cuando la API responde 401
   Function()? onUnauthorized;
 
-  /// Retorna los headers necesarios con el formato de autorización requerido:
-  /// - Sin token: Matrícula del capitán en el header Authorization
-  /// - Con token: Token de sesión SIN prefijo "Bearer"
+  /// Sin token envia la matricula del capitan, con token envia el token sin Bearer
   Future<Map<String, String>> _getHeaders({bool isMultipart = false}) async {
     final token = await _storageService.getToken();
     final matriculaSaved = await _storageService.getMatricula();
@@ -32,13 +30,14 @@ class ApiClient {
     return headers;
   }
 
-  /// Petición GET
   Future<dynamic> get(String endpoint, {Map<String, String>? queryParameters}) async {
-    final Uri uri = Uri.parse('${AppConfig.baseUrl}$endpoint').replace(queryParameters: queryParameters);
+    final Uri uri = Uri.parse('${AppConfig.baseUrl}$endpoint')
+        .replace(queryParameters: queryParameters);
     final headers = await _getHeaders();
 
     try {
-      final response = await http.get(uri, headers: headers).timeout(AppConfig.requestTimeout);
+      final response =
+          await http.get(uri, headers: headers).timeout(AppConfig.requestTimeout);
       return _processResponse(response);
     } catch (e) {
       if (e is ApiException) rethrow;
@@ -46,14 +45,17 @@ class ApiClient {
     }
   }
 
-  /// Petición POST
   Future<dynamic> post(String endpoint, {dynamic body}) async {
     final Uri uri = Uri.parse('${AppConfig.baseUrl}$endpoint');
     final headers = await _getHeaders();
 
     try {
       final response = await http
-          .post(uri, headers: headers, body: body != null ? jsonEncode(body) : null)
+          .post(
+            uri,
+            headers: headers,
+            body: body != null ? jsonEncode(body) : null,
+          )
           .timeout(AppConfig.requestTimeout);
       return _processResponse(response);
     } catch (e) {
@@ -62,14 +64,17 @@ class ApiClient {
     }
   }
 
-  /// Petición PUT
   Future<dynamic> put(String endpoint, {dynamic body}) async {
     final Uri uri = Uri.parse('${AppConfig.baseUrl}$endpoint');
     final headers = await _getHeaders();
 
     try {
       final response = await http
-          .put(uri, headers: headers, body: body != null ? jsonEncode(body) : null)
+          .put(
+            uri,
+            headers: headers,
+            body: body != null ? jsonEncode(body) : null,
+          )
           .timeout(AppConfig.requestTimeout);
       return _processResponse(response);
     } catch (e) {
@@ -78,14 +83,17 @@ class ApiClient {
     }
   }
 
-  /// Petición DELETE
   Future<dynamic> delete(String endpoint, {dynamic body}) async {
     final Uri uri = Uri.parse('${AppConfig.baseUrl}$endpoint');
     final headers = await _getHeaders();
 
     try {
       final response = await http
-          .delete(uri, headers: headers, body: body != null ? jsonEncode(body) : null)
+          .delete(
+            uri,
+            headers: headers,
+            body: body != null ? jsonEncode(body) : null,
+          )
           .timeout(AppConfig.requestTimeout);
       return _processResponse(response);
     } catch (e) {
@@ -94,7 +102,6 @@ class ApiClient {
     }
   }
 
-  /// Procesamiento y validación centralizada de respuestas
   dynamic _processResponse(http.Response response) {
     dynamic decoded;
     try {
@@ -105,40 +112,50 @@ class ApiClient {
       decoded = response.body;
     }
 
-    // Regla crítica: Manejo de HTTP 401 (Sesión o token expirado)
+    String extractErrorMessage(String fallback) {
+      if (decoded is Map) {
+        if (decoded['error'] != null) return decoded['error'].toString();
+        if (decoded['message'] != null) return decoded['message'].toString();
+      }
+      return response.body.isNotEmpty ? response.body : fallback;
+    }
+
     if (response.statusCode == 401) {
       _storageService.clearSession();
       if (onUnauthorized != null) {
         onUnauthorized!();
       }
-      final msg = (decoded is Map && decoded.containsKey('message'))
-          ? decoded['message']
-          : 'Sesión expirada o token inválido (401).';
-      throw ApiException(message: msg, statusCode: 401, isUnauthorized: true);
+      throw ApiException(
+        message: extractErrorMessage('No autorizado o sesión expirada (401).'),
+        statusCode: 401,
+        isUnauthorized: true,
+      );
     }
 
-    // Regla crítica: Manejo de HTTP 429 (Límite de peticiones alcanzado)
     if (response.statusCode == 429) {
-      final msg = (decoded is Map && decoded.containsKey('message'))
-          ? decoded['message']
-          : 'Límite de peticiones alcanzado (Rate Limit 429). Por favor espere antes de reintentar.';
-      throw ApiException(message: msg, statusCode: 429, isRateLimited: true);
+      int? retrySeconds;
+      if (decoded is Map && decoded['reintentar_en'] != null) {
+        retrySeconds = int.tryParse(decoded['reintentar_en'].toString());
+      }
+      retrySeconds ??= int.tryParse(response.headers['retry-after'] ?? '');
+
+      throw ApiException(
+        message: extractErrorMessage(
+          'Límite de peticiones alcanzado (429). Espere ${retrySeconds ?? 60}s antes de reintentar.',
+        ),
+        statusCode: 429,
+        isRateLimited: true,
+        retryAfter: retrySeconds,
+      );
     }
 
     if (response.statusCode >= 200 && response.statusCode < 300) {
       return decoded;
     }
 
-    // Manejo de errores con mensaje retornado por el servidor
-    String errorMessage = 'Error en el servidor (${response.statusCode})';
-    if (decoded is Map && decoded.containsKey('message')) {
-      errorMessage = decoded['message'].toString();
-    } else if (decoded is Map && decoded.containsKey('error')) {
-      errorMessage = decoded['error'].toString();
-    } else if (response.body.isNotEmpty) {
-      errorMessage = response.body;
-    }
-
-    throw ApiException(message: errorMessage, statusCode: response.statusCode);
+    throw ApiException(
+      message: extractErrorMessage('Error en el servidor (${response.statusCode})'),
+      statusCode: response.statusCode,
+    );
   }
 }

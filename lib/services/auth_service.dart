@@ -9,29 +9,38 @@ class AuthService {
 
   AuthService({ApiClient? apiClient}) : _apiClient = apiClient ?? ApiClient();
 
-  /// Registro de usuario
+  /// POST /usuarios
   Future<Map<String, dynamic>> register({
     required String name,
     required String email,
     required String password,
     String? phone,
   }) async {
+    final parts = name.trim().split(RegExp(r'\s+'));
+    final firstName = parts.first;
+    final lastName = parts.length > 1 ? parts.sublist(1).join(' ') : 'Usuario';
+
     final response = await _apiClient.post(
-      '/auth/register',
+      '/usuarios',
       body: {
-        'name': name,
-        'nombre': name,
+        'name': firstName,
+        'nombre': firstName,
+        'lastName': lastName,
+        'apellido': lastName,
         'email': email,
         'correo': email,
         'password': password,
         'clave': password,
-        'phone': phone,
+        if (phone != null && phone.isNotEmpty) 'phone': phone,
+        if (phone != null && phone.isNotEmpty) 'telefono': phone,
       },
     );
-    return response is Map<String, dynamic> ? response : {'success': true, 'data': response};
+    return response is Map<String, dynamic>
+        ? response
+        : {'success': true, 'data': response};
   }
 
-  /// Inicio de sesión
+  /// POST /auth/login
   Future<UserModel> login({required String email, required String password}) async {
     final response = await _apiClient.post(
       '/auth/login',
@@ -47,18 +56,22 @@ class AuthService {
     String token = '';
 
     if (response is Map<String, dynamic>) {
-      if (response.containsKey('token')) {
+      if (response['token'] != null && response['token'].toString().isNotEmpty) {
         token = response['token'].toString();
-      } else if (response.containsKey('data') && response['data'] is Map && response['data'].containsKey('token')) {
+      } else if (response['data'] is Map && response['data']['token'] != null) {
         token = response['data']['token'].toString();
+      } else if (response['datos'] is Map && response['datos']['token'] != null) {
+        token = response['datos']['token'].toString();
       }
 
-      if (response.containsKey('user') && response['user'] is Map) {
+      if (response['user'] is Map) {
         userDataMap = Map<String, dynamic>.from(response['user']);
-      } else if (response.containsKey('usuario') && response['usuario'] is Map) {
+      } else if (response['usuario'] is Map) {
         userDataMap = Map<String, dynamic>.from(response['usuario']);
-      } else if (response.containsKey('data') && response['data'] is Map) {
+      } else if (response['data'] is Map) {
         userDataMap = Map<String, dynamic>.from(response['data']);
+      } else if (response['datos'] is Map) {
+        userDataMap = Map<String, dynamic>.from(response['datos']);
       } else {
         userDataMap = Map<String, dynamic>.from(response);
       }
@@ -74,10 +87,37 @@ class AuthService {
     return user;
   }
 
-  /// Recuperar clave: Retorna la respuesta del servidor (incluye clave temporal si la API genera una)
+  /// GET /auth/me
+  Future<UserModel?> getCurrentUser() async {
+    final response = await _apiClient.get('/auth/me');
+
+    Map<String, dynamic> userDataMap = {};
+    if (response is Map<String, dynamic>) {
+      if (response['user'] is Map) {
+        userDataMap = Map<String, dynamic>.from(response['user']);
+      } else if (response['usuario'] is Map) {
+        userDataMap = Map<String, dynamic>.from(response['usuario']);
+      } else if (response['data'] is Map) {
+        userDataMap = Map<String, dynamic>.from(response['data']);
+      } else if (response['datos'] is Map) {
+        userDataMap = Map<String, dynamic>.from(response['datos']);
+      } else {
+        userDataMap = Map<String, dynamic>.from(response);
+      }
+    }
+
+    if (userDataMap.isNotEmpty) {
+      final user = UserModel.fromJson(userDataMap);
+      await _storageService.saveUserData(jsonEncode(user.toJson()));
+      return user;
+    }
+    return null;
+  }
+
+  /// POST /auth/reset
   Future<Map<String, dynamic>> recoverPassword(String email) async {
     final response = await _apiClient.post(
-      '/auth/recover',
+      '/auth/reset',
       body: {'email': email, 'correo': email},
     );
 
@@ -87,13 +127,13 @@ class AuthService {
     return {'message': 'Solicitud enviada correctamente', 'raw': response};
   }
 
-  /// Cambiar clave
+  /// POST /auth/cambiar-clave
   Future<bool> changePassword({
     required String currentPassword,
     required String newPassword,
   }) async {
     final response = await _apiClient.post(
-      '/auth/change-password',
+      '/auth/cambiar-clave',
       body: {
         'currentPassword': currentPassword,
         'password': currentPassword,
@@ -105,7 +145,6 @@ class AuthService {
     return response != null;
   }
 
-  /// Cargar usuario guardado en sesión local
   Future<UserModel?> getSavedUser() async {
     final userJson = await _storageService.getUserData();
     if (userJson != null) {
@@ -116,8 +155,14 @@ class AuthService {
     return null;
   }
 
-  /// Cerrar sesión
+  /// POST /auth/logout
   Future<void> logout() async {
-    await _storageService.clearSession();
+    try {
+      await _apiClient.post('/auth/logout');
+    } catch (_) {
+      // sin red o token vencido: se limpia la sesion igual
+    } finally {
+      await _storageService.clearSession();
+    }
   }
 }
