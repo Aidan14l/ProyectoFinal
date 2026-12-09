@@ -1,12 +1,13 @@
-import 'company_screen.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:image_picker/image_picker.dart';
 import '../../providers/auth_provider.dart';
+import '../../providers/theme_provider.dart';
 import '../../core/services/camera_service.dart';
 import '../../core/services/storage_service.dart';
 import '../../config/app_config.dart';
 import '../auth/change_password_screen.dart';
+import 'company_screen.dart';
 
 class ProfileScreen extends StatefulWidget {
   const ProfileScreen({super.key});
@@ -35,7 +36,10 @@ class _ProfileScreenState extends State<ProfileScreen> {
 
   Future<void> _loadMatricula() async {
     final mat = await _storageService.getMatricula();
-    _matriculaController.text = AppConfig.captainMatricula;
+    if (!mounted) return;
+    _matriculaController.text = (mat == null || mat.isEmpty)
+        ? AppConfig.captainMatricula
+        : mat;
   }
 
   void _saveMatricula() async {
@@ -53,6 +57,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
     }
 
     await _storageService.saveMatricula(mat);
+    if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
       const SnackBar(content: Text('Matrícula guardada correctamente.'), backgroundColor: Colors.green),
     );
@@ -84,8 +89,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
           ? await CameraService.takePhoto()
           : await CameraService.pickImageFromGallery();
 
+      if (!mounted) return;
       if (img != null) {
-        if (!mounted) return;
         setState(() => _uploading = true);
         try {
           await context.read<AuthProvider>().updateProfileImage(img.path);
@@ -123,9 +128,9 @@ class _ProfileScreenState extends State<ProfileScreen> {
                     backgroundImage: user?.profileImage?.startsWith('https://') == true ? NetworkImage(user!.profileImage!) : null,
                     child: (user?.profileImage?.startsWith('https://') != true)
                         ? Text(
-                            user?.name.isNotEmpty == true ? user!.name[0].toUpperCase() : 'U',
-                            style: const TextStyle(fontSize: 40, fontWeight: FontWeight.bold, color: Colors.blueAccent),
-                          )
+                      user?.name.isNotEmpty == true ? user!.name[0].toUpperCase() : 'U',
+                      style: const TextStyle(fontSize: 40, fontWeight: FontWeight.bold, color: Colors.blueAccent),
+                    )
                         : null,
                   ),
                   Positioned(
@@ -202,11 +207,29 @@ class _ProfileScreenState extends State<ProfileScreen> {
             const SizedBox(height: 16),
 
             ListTile(leading: const Icon(Icons.business), title: const Text('Mi empresa'), onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const CompanyScreen()))),
-            // Opciones de cuenta
+
+
             Card(
               elevation: 2,
               child: Column(
                 children: [
+
+                  ListTile(
+                    leading: const Icon(Icons.dark_mode_outlined, color: Colors.blueAccent),
+                    title: const Text('Modo nocturno'),
+                    trailing: Consumer<ThemeProvider>(
+                      builder: (context, theme, _) {
+                        final isDark = theme.mode == ThemeMode.dark ||
+                            (theme.mode == ThemeMode.system &&
+                                MediaQuery.of(context).platformBrightness == Brightness.dark);
+                        return Switch(
+                          value: isDark,
+                          onChanged: (v) => theme.setMode(v ? ThemeMode.dark : ThemeMode.light),
+                        );
+                      },
+                    ),
+                  ),
+                  const Divider(height: 1),
                   ListTile(
                     leading: const Icon(Icons.lock_reset, color: Colors.blueAccent),
                     title: const Text('Cambiar Contraseña'),
@@ -243,7 +266,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                       );
 
                       if (confirm == true) {
-                        authProvider.logout();
+                        await authProvider.logout();
                       }
                     },
                   ),
