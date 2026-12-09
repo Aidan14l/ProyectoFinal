@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:geolocator/geolocator.dart';
+
 import '../../core/services/location_service.dart';
 import '../../models/client_model.dart';
 import '../../models/product_model.dart';
@@ -46,20 +47,32 @@ class _EmitInvoiceScreenState extends State<EmitInvoiceScreen> {
   }
 
   Future<void> _fetchLocation() async {
+    if (!mounted) return;
     setState(() {
       _isGettingLocation = true;
+      _currentPosition = null;
     });
-
-    final pos = await LocationService.getCurrentLocation();
-
-    setState(() {
-      _currentPosition = pos;
-      _isGettingLocation = false;
-    });
+    try {
+      final pos = await LocationService.getCurrentLocation();
+      if (!mounted) return;
+      setState(() => _currentPosition = pos);
+    } catch (e) {
+      if (mounted) _showError('Error de GPS: $e');
+    } finally {
+      if (mounted) setState(() => _isGettingLocation = false);
+    }
   }
 
-  double get _subtotal => _selectedItems.fold(0.0, (sum, item) => sum + item.subtotal);
-  double get _itbis => _selectedItems.fold(0.0, (sum, item) => sum + item.itbis);
+  void _showError(String message) {
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(message), backgroundColor: Colors.red),
+    );
+  }
+
+  double get _subtotal =>
+      _selectedItems.fold(0.0, (sum, item) => sum + item.subtotal);
+  double get _itbis =>
+      _selectedItems.fold(0.0, (sum, item) => sum + item.itbis);
   double get _total => _subtotal + _itbis;
 
   void _selectClient() async {
@@ -94,7 +107,10 @@ class _EmitInvoiceScreenState extends State<EmitInvoiceScreen> {
                       itemBuilder: (c, idx) {
                         final cli = clients[idx];
                         return ListTile(
-                          title: Text(cli.name, style: const TextStyle(fontWeight: FontWeight.bold)),
+                          title: Text(
+                            cli.name,
+                            style: const TextStyle(fontWeight: FontWeight.bold),
+                          ),
                           subtitle: Text('RNC: ${cli.rnc}'),
                           onTap: () {
                             setState(() {
@@ -144,16 +160,28 @@ class _EmitInvoiceScreenState extends State<EmitInvoiceScreen> {
                       itemBuilder: (c, idx) {
                         final prod = products[idx];
                         return ListTile(
-                          title: Text(prod.name, style: const TextStyle(fontWeight: FontWeight.bold)),
-                          subtitle: Text('Código: ${prod.code} | RD\$ ${prod.price.toStringAsFixed(2)}'),
-                          trailing: const Icon(Icons.add_circle_outline, color: Colors.blueAccent),
+                          title: Text(
+                            prod.name,
+                            style: const TextStyle(fontWeight: FontWeight.bold),
+                          ),
+                          subtitle: Text(
+                            'Código: ${prod.code} | RD\$ ${prod.price.toStringAsFixed(2)}',
+                          ),
+                          trailing: const Icon(
+                            Icons.add_circle_outline,
+                            color: Colors.blueAccent,
+                          ),
                           onTap: () {
                             setState(() {
-                              final existingIdx = _selectedItems.indexWhere((i) => i.product.id == prod.id);
+                              final existingIdx = _selectedItems.indexWhere(
+                                (i) => i.product.id == prod.id,
+                              );
                               if (existingIdx >= 0) {
                                 _selectedItems[existingIdx].quantity++;
                               } else {
-                                _selectedItems.add(SelectedInvoiceItem(product: prod));
+                                _selectedItems.add(
+                                  SelectedInvoiceItem(product: prod),
+                                );
                               }
                             });
                             Navigator.pop(ctx);
@@ -168,127 +196,161 @@ class _EmitInvoiceScreenState extends State<EmitInvoiceScreen> {
     );
   }
 
-  void _emitInvoice() async {
-    if (_selectedClient == null) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Por favor seleccione un cliente.')),
-      );
+  Future<void> _emitInvoice() async {
+    if (_isEmitting || _isGettingLocation) return;
+    final client = _selectedClient;
+    if (client == null) {
+      _showError('Por favor seleccione un cliente.');
       return;
     }
-
     if (_selectedItems.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Agregue al menos un producto a la factura.')),
-      );
+      _showError('Agregue al menos un producto.');
       return;
     }
-
-    if (_currentPosition == null) {
-      await _fetchLocation();
-    }
-
-    final lat = _currentPosition?.latitude ?? 18.4861;
-    final lng = _currentPosition?.longitude ?? -69.9312;
-
-    setState(() {
-      _isEmitting = true;
-    });
-
+    final type = _encfType;
+    setState(() => _isEmitting = true);
+    bool emitted = false;
     try {
-      final itemsToEmit = _selectedItems.map((item) {
-        return InvoiceItemModel(
-          productId: item.product.id,
-          productName: item.product.name,
-          quantity: item.quantity,
-          price: item.product.price,
-          itbis: item.itbis,
-          subtotal: item.subtotal,
-          total: item.total,
-        );
-      }).toList();
-
-      final resultInvoice = await _invoiceService.emitInvoice(
-        encfType: _encfType,
-        clientRnc: _selectedClient!.rnc,
-        clientName: _selectedClient!.name,
-        items: itemsToEmit,
-        subtotal: _subtotal,
-        itbis: _itbis,
-        total: _total,
-        latitude: lat,
-        longitude: lng,
-      );
-
-      setState(() {
-        _isEmitting = false;
-      });
-
-      if (mounted) {
-        showDialog(
-          context: context,
-          barrierDismissible: false,
-          builder: (ctx) => AlertDialog(
-            title: Row(
-              children: [
-                Icon(
-                  resultInvoice.status == 'Rechazado' ? Icons.error : Icons.check_circle,
-                  color: resultInvoice.status == 'Rechazado' ? Colors.red : Colors.green,
-                ),
-                const SizedBox(width: 8),
-                const Text('Respuesta DGII'),
-              ],
+      final items = _selectedItems
+          .map(
+            (item) => InvoiceItemModel(
+              productId: item.product.id,
+              productName: item.product.name,
+              quantity: item.quantity,
+              price: item.product.price,
+              itbis: item.itbis,
+              subtotal: item.subtotal,
+              total: item.total,
             ),
-            content: Column(
+          )
+          .toList();
+
+      final calculation = await _invoiceService.calculateInvoice(
+        encfType: type,
+        items: items,
+      );
+      if (!mounted) return;
+      double readTotal(String key) {
+        final value = double.tryParse(calculation[key]?.toString() ?? '');
+        if (value == null || !value.isFinite) {
+          throw FormatException('La API no devolvió un $key válido');
+        }
+        return value;
+      }
+
+      final subtotal = readTotal('subtotal');
+      final itbis = readTotal('itbis');
+      final total = readTotal('total');
+      final confirmed = await showDialog<bool>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: const Text('Confirmar factura'),
+          content: Text(
+            'Subtotal: RD\$ ${subtotal.toStringAsFixed(2)}\n'
+            'ITBIS: RD\$ ${itbis.toStringAsFixed(2)}\n'
+            'Total: RD\$ ${total.toStringAsFixed(2)}',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: const Text('Cancelar'),
+            ),
+            TextButton(
+              onPressed: () => Navigator.pop(ctx, true),
+              child: const Text('Emitir'),
+            ),
+          ],
+        ),
+      );
+      if (!mounted || confirmed != true) return;
+      await _fetchLocation();
+      if (!mounted) return;
+      final position = _currentPosition;
+      if (position == null) {
+        _showError('No se pudo obtener la ubicación GPS real.');
+        return;
+      }
+      var result = await _invoiceService.emitInvoice(
+        encfType: type,
+        clientRnc: client.rnc,
+        clientName: client.name,
+        items: items,
+        subtotal: subtotal,
+        itbis: itbis,
+        total: total,
+        latitude: position.latitude,
+        longitude: position.longitude,
+      );
+      emitted = true;
+      if (!mounted) return;
+      setState(() {
+        _selectedItems.clear();
+        _selectedClient = null;
+      });
+      final id = result.id;
+      String? warning;
+      if (!result.isFinal && (id == null || id.isEmpty)) {
+        warning = 'La API no devolvió el ID. Consulte Mis facturas.';
+      } else if (!result.isFinal) {
+        try {
+          for (int attempt = 0; attempt < 40 && !result.isFinal; attempt++) {
+            await Future<void>.delayed(const Duration(seconds: 3));
+            if (!mounted) return;
+            result = await _invoiceService.checkDgiiStatus(id!);
+            if (!mounted) return;
+          }
+        } catch (e) {
+          warning = 'No se pudo continuar consultando: $e';
+        }
+        if (!result.isFinal) {
+          warning ??=
+              'Estado pendiente. Consulte Mis facturas sin volver a emitir.';
+        }
+      }
+      if (!mounted) return;
+      await showDialog<void>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: const Text('Respuesta DGII'),
+          content: SingleChildScrollView(
+            child: Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text('Tipo e-CF: Tipo $_encfType (${_encfType == '31' ? "Crédito Fiscal" : "Consumo"})'),
-                const SizedBox(height: 4),
-                Text('e-NCF: ${resultInvoice.encf ?? "Procesando..."}'),
-                Text('Cliente: ${resultInvoice.clientName}'),
-                Text('Estado DGII: ${resultInvoice.status}', style: const TextStyle(fontWeight: FontWeight.bold)),
-                if (resultInvoice.trackId != null) Text('TrackId: ${resultInvoice.trackId}'),
-                const SizedBox(height: 8),
-                Text('Ubicación GPS: ${lat.toStringAsFixed(4)}, ${lng.toStringAsFixed(4)}'),
-                const SizedBox(height: 8),
-                Text('Total Emitido: RD\$ ${resultInvoice.total.toStringAsFixed(2)}',
-                    style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16, color: Colors.blueAccent)),
+                Text('Tipo e-CF: $type'),
+                Text('Cliente: ${client.name}'),
+                Text('Estado DGII: ${result.status}'),
+                if (result.encf != null) Text('e-NCF: ${result.encf}'),
+                if (result.trackId != null) Text('TrackId: ${result.trackId}'),
+                Text('Total calculado: RD\$ ${total.toStringAsFixed(2)}'),
+                if (warning != null) Text(warning),
               ],
             ),
-            actions: [
-              TextButton(
-                onPressed: () {
-                  Navigator.pop(ctx);
-                  // Limpiar formulario tras emisión exitosa
-                  setState(() {
-                    _selectedItems.clear();
-                    _selectedClient = null;
-                  });
-                },
-                child: const Text('ACEPTAR'),
-              ),
-            ],
           ),
-        );
-      }
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx),
+              child: const Text('Aceptar'),
+            ),
+          ],
+        ),
+      );
     } catch (e) {
-      setState(() {
-        _isEmitting = false;
-      });
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Error al emitir factura: $e'), backgroundColor: Colors.red),
+      if (mounted)
+        _showError(
+          emitted
+              ? 'Factura enviada. Consulte Mis facturas: $e'
+              : 'Error en facturación: $e. Si intentó emitir, revise Mis facturas antes de repetir.',
         );
-      }
+    } finally {
+      if (mounted) setState(() => _isEmitting = false);
     }
   }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(
-        title: const Text('Emitir Factura (e-CF)'),
-      ),
+      appBar: AppBar(title: const Text('Emitir Factura (e-CF)')),
       body: SingleChildScrollView(
         padding: const EdgeInsets.all(16.0),
         child: Column(
@@ -302,29 +364,46 @@ class _EmitInvoiceScreenState extends State<EmitInvoiceScreen> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    const Text('Tipo de Comprobante Electrónico:',
-                        style: TextStyle(fontWeight: FontWeight.bold, fontSize: 15)),
+                    const Text(
+                      'Tipo de Comprobante Electrónico:',
+                      style: TextStyle(
+                        fontWeight: FontWeight.bold,
+                        fontSize: 15,
+                      ),
+                    ),
                     const SizedBox(height: 8),
                     Row(
                       children: [
                         Expanded(
                           child: RadioListTile<String>(
-                            title: const Text('Tipo 31\n(Crédito Fiscal)', style: TextStyle(fontSize: 13)),
+                            title: const Text(
+                              'Tipo 31\n(Crédito Fiscal)',
+                              style: TextStyle(fontSize: 13),
+                            ),
                             value: '31',
                             groupValue: _encfType,
-                            onChanged: (val) {
-                              if (val != null) setState(() => _encfType = val);
-                            },
+                            onChanged: _isEmitting
+                                ? null
+                                : (val) {
+                                    if (val != null)
+                                      setState(() => _encfType = val);
+                                  },
                           ),
                         ),
                         Expanded(
                           child: RadioListTile<String>(
-                            title: const Text('Tipo 32\n(Consumo)', style: TextStyle(fontSize: 13)),
+                            title: const Text(
+                              'Tipo 32\n(Consumo)',
+                              style: TextStyle(fontSize: 13),
+                            ),
                             value: '32',
                             groupValue: _encfType,
-                            onChanged: (val) {
-                              if (val != null) setState(() => _encfType = val);
-                            },
+                            onChanged: _isEmitting
+                                ? null
+                                : (val) {
+                                    if (val != null)
+                                      setState(() => _encfType = val);
+                                  },
                           ),
                         ),
                       ],
@@ -341,14 +420,18 @@ class _EmitInvoiceScreenState extends State<EmitInvoiceScreen> {
               child: ListTile(
                 leading: const Icon(Icons.person, color: Colors.blueAccent),
                 title: Text(
-                  _selectedClient != null ? _selectedClient!.name : 'Seleccionar Cliente',
+                  _selectedClient != null
+                      ? _selectedClient!.name
+                      : 'Seleccionar Cliente',
                   style: const TextStyle(fontWeight: FontWeight.bold),
                 ),
-                subtitle: Text(_selectedClient != null
-                    ? 'RNC: ${_selectedClient!.rnc}'
-                    : 'Toque para elegir o buscar cliente'),
+                subtitle: Text(
+                  _selectedClient != null
+                      ? 'RNC: ${_selectedClient!.rnc}'
+                      : 'Toque para elegir o buscar cliente',
+                ),
                 trailing: OutlinedButton(
-                  onPressed: _selectClient,
+                  onPressed: _isEmitting ? null : _selectClient,
                   child: Text(_selectedClient == null ? 'ELEGIR' : 'CAMBIAR'),
                 ),
               ),
@@ -372,14 +455,16 @@ class _EmitInvoiceScreenState extends State<EmitInvoiceScreen> {
                       _isGettingLocation
                           ? 'Capturando GPS real...'
                           : _currentPosition != null
-                              ? 'GPS: ${_currentPosition!.latitude.toStringAsFixed(5)}, ${_currentPosition!.longitude.toStringAsFixed(5)}'
-                              : 'Ubicación GPS no disponible',
+                          ? 'GPS: ${_currentPosition!.latitude.toStringAsFixed(5)}, ${_currentPosition!.longitude.toStringAsFixed(5)}'
+                          : 'Ubicación GPS no disponible',
                       style: const TextStyle(fontSize: 13),
                     ),
                   ),
                   IconButton(
                     icon: const Icon(Icons.refresh, size: 20),
-                    onPressed: _fetchLocation,
+                    onPressed: _isEmitting || _isGettingLocation
+                        ? null
+                        : _fetchLocation,
                     tooltip: 'Actualizar GPS',
                   ),
                 ],
@@ -391,10 +476,12 @@ class _EmitInvoiceScreenState extends State<EmitInvoiceScreen> {
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                const Text('Ítems / Productos:',
-                    style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
+                const Text(
+                  'Ítems / Productos:',
+                  style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
+                ),
                 ElevatedButton.icon(
-                  onPressed: _selectProduct,
+                  onPressed: _isEmitting ? null : _selectProduct,
                   icon: const Icon(Icons.add_shopping_cart, size: 18),
                   label: const Text('Agregar'),
                   style: ElevatedButton.styleFrom(
@@ -425,46 +512,75 @@ class _EmitInvoiceScreenState extends State<EmitInvoiceScreen> {
                       return Card(
                         margin: const EdgeInsets.only(bottom: 8),
                         child: Padding(
-                          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 12,
+                            vertical: 8,
+                          ),
                           child: Row(
                             children: [
                               Expanded(
                                 child: Column(
                                   crossAxisAlignment: CrossAxisAlignment.start,
                                   children: [
-                                    Text(item.product.name,
-                                        style: const TextStyle(fontWeight: FontWeight.bold)),
-                                    Text('Precio: RD\$ ${item.product.price.toStringAsFixed(2)} | ITBIS: RD\$ ${item.itbis.toStringAsFixed(2)}'),
+                                    Text(
+                                      item.product.name,
+                                      style: const TextStyle(
+                                        fontWeight: FontWeight.bold,
+                                      ),
+                                    ),
+                                    Text(
+                                      'Precio: RD\$ ${item.product.price.toStringAsFixed(2)} | ITBIS: RD\$ ${item.itbis.toStringAsFixed(2)}',
+                                    ),
                                   ],
                                 ),
                               ),
                               Row(
                                 children: [
                                   IconButton(
-                                    icon: const Icon(Icons.remove_circle_outline, size: 20),
-                                    onPressed: () {
-                                      setState(() {
-                                        if (item.quantity > 1) {
-                                          item.quantity--;
-                                        } else {
-                                          _selectedItems.removeAt(idx);
-                                        }
-                                      });
-                                    },
+                                    icon: const Icon(
+                                      Icons.remove_circle_outline,
+                                      size: 20,
+                                    ),
+                                    onPressed: _isEmitting
+                                        ? null
+                                        : () {
+                                            setState(() {
+                                              if (item.quantity > 1) {
+                                                item.quantity--;
+                                              } else {
+                                                _selectedItems.removeAt(idx);
+                                              }
+                                            });
+                                          },
                                   ),
-                                  Text('${item.quantity}', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
+                                  Text(
+                                    '${item.quantity}',
+                                    style: const TextStyle(
+                                      fontWeight: FontWeight.bold,
+                                      fontSize: 16,
+                                    ),
+                                  ),
                                   IconButton(
-                                    icon: const Icon(Icons.add_circle_outline, size: 20),
-                                    onPressed: () {
-                                      setState(() {
-                                        item.quantity++;
-                                      });
-                                    },
+                                    icon: const Icon(
+                                      Icons.add_circle_outline,
+                                      size: 20,
+                                    ),
+                                    onPressed: _isEmitting
+                                        ? null
+                                        : () {
+                                            setState(() {
+                                              item.quantity++;
+                                            });
+                                          },
                                   ),
                                 ],
                               ),
-                              Text('RD\$ ${item.total.toStringAsFixed(2)}',
-                                  style: const TextStyle(fontWeight: FontWeight.bold)),
+                              Text(
+                                'RD\$ ${item.total.toStringAsFixed(2)}',
+                                style: const TextStyle(
+                                  fontWeight: FontWeight.bold,
+                                ),
+                              ),
                             ],
                           ),
                         ),
@@ -485,25 +601,42 @@ class _EmitInvoiceScreenState extends State<EmitInvoiceScreen> {
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
                         const Text('Subtotal:'),
-                        Text('RD\$ ${_subtotal.toStringAsFixed(2)}', style: const TextStyle(fontSize: 15)),
+                        Text(
+                          'RD\$ ${_subtotal.toStringAsFixed(2)}',
+                          style: const TextStyle(fontSize: 15),
+                        ),
                       ],
                     ),
                     const SizedBox(height: 4),
                     Row(
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
-                        const Text('ITBIS (18%):'),
-                        Text('RD\$ ${_itbis.toStringAsFixed(2)}', style: const TextStyle(fontSize: 15)),
+                        const Text('ITBIS:'),
+                        Text(
+                          'RD\$ ${_itbis.toStringAsFixed(2)}',
+                          style: const TextStyle(fontSize: 15),
+                        ),
                       ],
                     ),
                     const Divider(height: 20, thickness: 1.5),
                     Row(
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
-                        const Text('TOTAL A PAGAR:',
-                            style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
-                        Text('RD\$ ${_total.toStringAsFixed(2)}',
-                            style: const TextStyle(fontSize: 20, fontWeight: FontWeight.bold, color: Colors.blueAccent)),
+                        const Text(
+                          'TOTAL A PAGAR:',
+                          style: TextStyle(
+                            fontSize: 18,
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
+                        Text(
+                          'RD\$ ${_total.toStringAsFixed(2)}',
+                          style: const TextStyle(
+                            fontSize: 20,
+                            fontWeight: FontWeight.bold,
+                            color: Colors.blueAccent,
+                          ),
+                        ),
                       ],
                     ),
                   ],
@@ -514,13 +647,27 @@ class _EmitInvoiceScreenState extends State<EmitInvoiceScreen> {
 
             // Botón de emisión
             ElevatedButton.icon(
-              onPressed: _isEmitting ? null : _emitInvoice,
+              onPressed: _isEmitting || _isGettingLocation
+                  ? null
+                  : _emitInvoice,
               icon: _isEmitting
-                  ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
+                  ? const SizedBox(
+                      width: 20,
+                      height: 20,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2,
+                        color: Colors.white,
+                      ),
+                    )
                   : const Icon(Icons.send_rounded),
               label: Text(
-                _isEmitting ? 'EMITIENDO ANTE DGII...' : 'EMITIR FACTURA ELECTRÓNICA',
-                style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+                _isEmitting
+                    ? 'PROCESANDO FACTURA...'
+                    : 'EMITIR FACTURA ELECTRÓNICA',
+                style: const TextStyle(
+                  fontSize: 16,
+                  fontWeight: FontWeight.bold,
+                ),
               ),
               style: ElevatedButton.styleFrom(
                 padding: const EdgeInsets.symmetric(vertical: 18),
