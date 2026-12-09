@@ -77,6 +77,12 @@ class AuthService {
       }
     }
 
+    if (token.isEmpty) {
+      throw Exception('La API no devolvió un token de sesión');
+    }
+    if (response is Map && (response['force_change'] == true || response['mustChangePassword'] == true || response['debe_cambiar_clave'] == true)) {
+      userDataMap['mustChangePassword'] = true;
+    }
     if (token.isNotEmpty) {
       await _storageService.saveToken(token);
       userDataMap['token'] = token;
@@ -140,9 +146,17 @@ class AuthService {
         'clave_actual': currentPassword,
         'newPassword': newPassword,
         'nueva_clave': newPassword,
+        'clave_nueva': newPassword,
       },
     );
-    return response != null;
+    if (response is Map && response['ok'] == false) {
+      throw Exception(response['error'] ?? response['mensaje'] ?? 'No se pudo cambiar la clave');
+    }
+    final saved = await getSavedUser();
+    if (saved != null) {
+      await _storageService.saveUserData(jsonEncode(saved.copyWith(mustChangePassword: false).toJson()));
+    }
+    return true;
   }
 
   Future<UserModel?> getSavedUser() async {

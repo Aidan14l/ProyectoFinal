@@ -16,6 +16,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
   final DashboardService _dashboardService = DashboardService();
   DashboardModel? _dashboardData;
   bool _isLoading = true;
+  String? _error;
 
   @override
   void initState() {
@@ -26,6 +27,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
   Future<void> _fetchData() async {
     setState(() {
       _isLoading = true;
+      _error = null;
     });
 
     try {
@@ -35,10 +37,11 @@ class _DashboardScreenState extends State<DashboardScreen> {
         _dashboardData = data;
         _isLoading = false;
       });
-    } catch (_) {
+    } catch (e) {
       if (!mounted) return;
       setState(() {
         _isLoading = false;
+        _error = e.toString();
       });
     }
   }
@@ -103,7 +106,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
           physics: const AlwaysScrollableScrollPhysics(),
           child: _isLoading
               ? const SizedBox(height: 300, child: Center(child: CircularProgressIndicator()))
-              : Column(
+              : _error != null ? Center(child: Text(_error!)) : Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     // Tarjetas de Resumen
@@ -154,41 +157,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                             SizedBox(
                               height: 220,
                               child: _dashboardData == null || _dashboardData!.chartData.isEmpty
-                                  ? BarChart(
-                                      BarChartData(
-                                        barGroups: [
-                                          BarChartGroupData(x: 1, barRods: [BarChartRodData(toY: 15000, color: Colors.blueAccent)]),
-                                          BarChartGroupData(x: 2, barRods: [BarChartRodData(toY: 28000, color: Colors.blueAccent)]),
-                                          BarChartGroupData(x: 3, barRods: [BarChartRodData(toY: 42000, color: Colors.blueAccent)]),
-                                          BarChartGroupData(x: 4, barRods: [BarChartRodData(toY: 35000, color: Colors.blueAccent)]),
-                                        ],
-                                        titlesData: FlTitlesData(
-                                          bottomTitles: AxisTitles(
-                                            sideTitles: SideTitles(
-                                              showTitles: true,
-                                              getTitlesWidget: (val, meta) {
-                                                switch (val.toInt()) {
-                                                  case 1:
-                                                    return const Text('Sem 1', style: TextStyle(fontSize: 11));
-                                                  case 2:
-                                                    return const Text('Sem 2', style: TextStyle(fontSize: 11));
-                                                  case 3:
-                                                    return const Text('Sem 3', style: TextStyle(fontSize: 11));
-                                                  case 4:
-                                                    return const Text('Sem 4', style: TextStyle(fontSize: 11));
-                                                  default:
-                                                    return const Text('');
-                                                }
-                                              },
-                                            ),
-                                          ),
-                                          leftTitles: const AxisTitles(sideTitles: SideTitles(showTitles: false)),
-                                          topTitles: const AxisTitles(sideTitles: SideTitles(showTitles: false)),
-                                          rightTitles: const AxisTitles(sideTitles: SideTitles(showTitles: false)),
-                                        ),
-                                        borderData: FlBorderData(show: false),
-                                      ),
-                                    )
+                                  ? const Center(child: Text('Sin ventas en este período'))
                                   : BarChart(
                                       BarChartData(
                                         barGroups: _dashboardData!.chartData.asMap().entries.map((entry) {
@@ -198,7 +167,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                                               BarChartRodData(
                                                 toY: entry.value.amount,
                                                 color: Colors.blueAccent,
-                                                width: 16,
+                                                width: 10,
                                                 borderRadius: BorderRadius.circular(4),
                                               ),
                                             ],
@@ -211,8 +180,11 @@ class _DashboardScreenState extends State<DashboardScreen> {
                                               getTitlesWidget: (val, meta) {
                                                 final idx = val.toInt();
                                                 if (idx >= 0 && idx < _dashboardData!.chartData.length) {
-                                                  return Text(_dashboardData!.chartData[idx].label,
-                                                      style: const TextStyle(fontSize: 10));
+                                                  final label = _dashboardData!.chartData[idx].label;
+                                                  final month = int.tryParse(label.split('-').last);
+                                                  const months = ['Ene','Feb','Mar','Abr','May','Jun','Jul','Ago','Sep','Oct','Nov','Dic'];
+                                                  return Text(month != null && month >= 1 && month <= 12 ? months[month - 1] : label,
+                                                      style: const TextStyle(fontSize: 8));
                                                 }
                                                 return const Text('');
                                               },

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'providers/auth_provider.dart';
 import 'screens/auth/login_screen.dart';
+import 'screens/auth/change_password_screen.dart';
 import 'screens/main_navigation.dart';
 
 void main() {
@@ -33,6 +34,8 @@ class MyApp extends StatelessWidget {
             scrolledUnderElevation: 2,
           ),
         ),
+        darkTheme: ThemeData(useMaterial3: true, colorScheme: ColorScheme.fromSeed(seedColor: Colors.blueAccent, brightness: Brightness.dark)),
+        themeMode: ThemeMode.system,
         home: const AuthWrapper(),
       ),
     );
@@ -62,6 +65,9 @@ class AuthWrapper extends StatelessWidget {
         }
 
         if (auth.isAuthenticated) {
+          if (auth.currentUser!.mustChangePassword) {
+            return const ChangePasswordScreen(requiredChange: true);
+          }
           return const MainNavigation();
         } else {
           return const LoginScreen();

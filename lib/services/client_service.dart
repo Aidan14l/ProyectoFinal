@@ -6,84 +6,136 @@ class ClientService {
 
   ClientService({ApiClient? apiClient}) : _apiClient = apiClient ?? ApiClient();
 
-  /// Obtener lista de clientes con búsqueda opcional
+  static const String _endpoint = '/clientes';
+
+  /// Obtener lista de clientes con búsqueda opcional.
   Future<List<ClientModel>> getClients({String? query}) async {
-    final queryParams = query != null && query.isNotEmpty ? {'q': query} : null;
+    final queryParams = query != null && query.trim().isNotEmpty
+        ? {'q': query.trim()}
+        : null;
 
     final response = await _apiClient.get(
-      '/clientes',
+      _endpoint,
       queryParameters: queryParams,
     );
 
-    List dynamicList = [];
+    List<dynamic> items = [];
 
     if (response is List) {
-      dynamicList = response;
+      items = response;
     } else if (response is Map) {
-      if (response['data'] is List) {
-        dynamicList = response['data'];
-      } else if (response['clientes'] is List) {
-        dynamicList = response['clientes'];
+      if (response['ok'] == false) {
+        throw Exception(
+          response['error'] ??
+              response['message'] ??
+              'Error al obtener clientes',
+        );
       }
+
+      if (response['clientes'] is List) {
+        items = response['clientes'];
+      } else if (response['data'] is List) {
+        items = response['data'];
+      } else if (response['data'] is Map &&
+          response['data']['clientes'] is List) {
+        items = response['data']['clientes'];
+      } else {
+        throw FormatException('Formato de clientes inválido');
+      }
+    } else {
+      throw FormatException('Respuesta de clientes inválida');
     }
 
-    return dynamicList
+    return items
         .map((item) => ClientModel.fromJson(Map<String, dynamic>.from(item)))
         .toList();
   }
 
-  /// Consultar RNC en DGII
+  /// Consultar RNC o cédula en la DGII.
   Future<Map<String, dynamic>?> consultRncDgii(String rnc) async {
-    final response = await _apiClient.get('/rnc/$rnc');
+    final cleanRnc = rnc.replaceAll(RegExp(r'[\s-]'), '');
 
-    if (response is Map<String, dynamic>) {
-      return response;
+    // RNC de 9 dígitos o cédula de 11 dígitos.
+    if (!RegExp(r'^(\d{9}|\d{11})$').hasMatch(cleanRnc)) {
+      throw Exception('Introduce un RNC o cédula válida');
     }
 
-    return null;
+    // Este endpoint requiere matrícula, no token.
+    final response = await _apiClient.get('/rnc/$cleanRnc', useMatricula: true);
+
+    if (response is! Map) {
+      throw FormatException('Respuesta de DGII inválida');
+    }
+
+    if (response['ok'] == false) {
+      throw Exception(
+        response['error'] ??
+            response['message'] ??
+            'No se encontró el contribuyente',
+      );
+    }
+
+    final contribuyente = response['contribuyente'];
+
+    if (contribuyente is! Map) {
+      throw FormatException('Datos del contribuyente inválidos');
+    }
+
+    return Map<String, dynamic>.from(contribuyente);
   }
 
-  /// Crear cliente
+  /// Crear cliente.
   Future<ClientModel> createClient(ClientModel client) async {
-    final response = await _apiClient.post('/clientes', body: client.toJson());
+    final response = await _apiClient.post(_endpoint, body: client.toJson());
 
     return _parseClient(response);
   }
 
-  /// Editar cliente
+  /// Editar cliente.
   Future<ClientModel> updateClient(String id, ClientModel client) async {
     final response = await _apiClient.put(
-      '/clientes/$id',
+      '$_endpoint/$id',
       body: client.toJson(),
     );
 
     return _parseClient(response);
   }
 
-  /// Eliminar cliente
+  /// Eliminar cliente.
   Future<bool> deleteClient(String id) async {
-    await _apiClient.delete('/clientes/$id');
+    final response = await _apiClient.delete('$_endpoint/$id');
+
+    if (response is Map && response['ok'] == false) {
+      throw Exception(
+        response['error'] ?? response['message'] ?? 'Error al eliminar cliente',
+      );
+    }
+
     return true;
   }
 
-  /// Convertir respuesta de la API en ClientModel
+  /// Convertir respuesta de la API en ClientModel.
   ClientModel _parseClient(dynamic response) {
-    if (response is Map<String, dynamic>) {
-      if (response['data'] is Map) {
-        return ClientModel.fromJson(
-          Map<String, dynamic>.from(response['data']),
-        );
-      }
-
-      if (response['cliente'] is Map) {
-        return ClientModel.fromJson(
-          Map<String, dynamic>.from(response['cliente']),
-        );
-      }
-
-      return ClientModel.fromJson(response);
+    if (response is! Map) {
+      throw FormatException('Respuesta de cliente inválida');
     }
 
-    throw FormatException('Respuesta de cliente inválida');
+    if (response['ok'] == false) {
+      throw Exception(
+        response['error'] ?? response['message'] ?? 'Error al procesar cliente',
+      );
+    }
+
+    dynamic data = response['cliente'] ?? response['data'] ?? response;
+
+    if (data is Map && data['cliente'] is Map) {
+      data = data['cliente'];
+    }
+
+    if (data is! Map) {
+      throw FormatException('Formato de cliente inválido');
+    }
+
+    return ClientModel.fromJson(Map<String, dynamic>.from(data));
   }
 }

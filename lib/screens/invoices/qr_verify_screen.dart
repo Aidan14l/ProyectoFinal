@@ -3,7 +3,6 @@ import 'package:mobile_scanner/mobile_scanner.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../services/invoice_service.dart';
-import '../../models/invoice_model.dart';
 
 class QrVerifyScreen extends StatefulWidget {
   const QrVerifyScreen({super.key});
@@ -46,67 +45,19 @@ class _QrVerifyScreenState extends State<QrVerifyScreen> {
     });
 
     try {
-      final uri = Uri.tryParse(code);
-
-      // Verificar si el QR contiene una URL
-      if (uri != null &&
-          (uri.scheme == 'https' || uri.scheme == 'http') &&
-          uri.host.isNotEmpty) {
-        final host = uri.host.toLowerCase();
-
-        final isDgii = host == 'dgii.gov.do' || host.endsWith('.dgii.gov.do');
-
-        if (!mounted) return;
-
-        setState(() {
-          if (isDgii && uri.scheme == 'https') {
-            _verificationUrl = uri;
-            _resultText =
-                'Enlace de consulta DGII detectado.\n'
-                'Abra el enlace para verificar el comprobante.';
-          } else {
-            _resultText =
-                'Enlace escaneado:\n$code\n\n'
-                'No corresponde a un enlace HTTPS oficial de la DGII.';
-          }
-        });
-
-        return;
-      }
-
-      InvoiceModel invoice;
-
-      // Buscar por e-NCF
-      if (RegExp(r'^E\d{12}$', caseSensitive: false).hasMatch(code)) {
-        final invoices = await _invoiceService.getInvoices(
-          query: code.toUpperCase(),
-        );
-
-        final matches = invoices.where(
-          (item) => item.encf?.toUpperCase() == code.toUpperCase(),
-        );
-
-        if (matches.isEmpty) {
-          throw Exception('No se encontró el comprobante.');
-        }
-
-        invoice = matches.first;
-      } else {
-        // Buscar por ID interno
-        invoice = await _invoiceService.getInvoiceById(
-          Uri.encodeComponent(code),
-        );
-      }
-
+      final result = await _invoiceService.verifyInvoice(code);
       if (!mounted) return;
-
+      final uri = Uri.tryParse(result['consulta_dgii_url']?.toString() ?? '');
       setState(() {
-        _resultText =
-            'Factura encontrada:\n\n'
-            'e-NCF: ${invoice.encf ?? "No disponible"}\n'
-            'Cliente: ${invoice.clientName}\n'
-            'Estado registrado: ${invoice.status}\n'
-            'Total: RD\$ ${invoice.total.toStringAsFixed(2)}';
+        _resultText = 'e-NCF: ${result['ncf'] ?? code}\n'
+            'Encontrada: ${result['encontrada'] == true ? 'Sí' : 'No'}\n'
+            'Válida: ${result['valida'] == true ? 'Sí' : 'No'}\n'
+            'Factura propia: ${result['es_mia'] == true ? 'Sí' : 'No'}\n'
+            '${result['mensaje'] ?? ''}';
+        if (uri != null && uri.scheme == 'https' &&
+            (uri.host == 'dgii.gov.do' || uri.host.endsWith('.dgii.gov.do'))) {
+          _verificationUrl = uri;
+        }
       });
     } catch (e) {
       if (!mounted) return;

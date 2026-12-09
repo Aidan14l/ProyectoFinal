@@ -26,6 +26,10 @@ class _InvoiceListScreenState extends State<InvoiceListScreen> {
   Timer? _debounce;
 
   List<InvoiceModel> _invoices = [];
+  List<InvoiceModel> get _visibleInvoices {
+    final q = _searchController.text.trim().toLowerCase();
+    return _invoices.where((i) => [i.encf ?? '', i.clientName, i.clientRnc].any((v) => v.toLowerCase().contains(q))).toList();
+  }
 
   bool _isLoading = true;
   bool _isLoadingMore = false;
@@ -83,7 +87,6 @@ class _InvoiceListScreenState extends State<InvoiceListScreen> {
       final list = await _invoiceService.getInvoices(
         page: 1,
         limit: _pageSize,
-        query: _searchController.text.trim(),
       );
 
       if (!mounted || requestId != _requestId) return;
@@ -121,7 +124,6 @@ class _InvoiceListScreenState extends State<InvoiceListScreen> {
       final list = await _invoiceService.getInvoices(
         page: nextPage,
         limit: _pageSize,
-        query: _searchController.text.trim(),
       );
 
       if (!mounted || requestId != _requestId) return;
@@ -153,27 +155,12 @@ class _InvoiceListScreenState extends State<InvoiceListScreen> {
 
   /// Esperar antes de realizar una búsqueda
   void _onSearchChanged(String value) {
-    _debounce?.cancel();
-
-    // Invalidar peticiones anteriores
-    _requestId++;
-
-    setState(() {
-      _isLoading = true;
-      _isLoadingMore = false;
-    });
-
-    _debounce = Timer(const Duration(milliseconds: 500), () {
-      if (mounted) {
-        _fetchInvoices();
-      }
-    });
+    setState(() {});
   }
 
   void _clearSearch() {
-    _debounce?.cancel();
     _searchController.clear();
-    _fetchInvoices();
+    setState(() {});
   }
 
   Color _getStatusColor(String status) {
@@ -338,7 +325,7 @@ class _InvoiceListScreenState extends State<InvoiceListScreen> {
       );
     }
 
-    if (_invoices.isEmpty) {
+    if (_visibleInvoices.isEmpty && !_hasMore) {
       return RefreshIndicator(
         onRefresh: _fetchInvoices,
         child: ListView(
@@ -363,13 +350,13 @@ class _InvoiceListScreenState extends State<InvoiceListScreen> {
         controller: _scrollController,
         physics: const AlwaysScrollableScrollPhysics(),
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-        itemCount: _invoices.length + 1,
+        itemCount: _visibleInvoices.length + 1,
         itemBuilder: (context, index) {
-          if (index == _invoices.length) {
+          if (index == _visibleInvoices.length) {
             return _buildPaginationFooter();
           }
 
-          return _buildInvoiceCard(_invoices[index]);
+          return _buildInvoiceCard(_visibleInvoices[index]);
         },
       ),
     );
@@ -419,7 +406,7 @@ class _InvoiceListScreenState extends State<InvoiceListScreen> {
               controller: _searchController,
               onChanged: _onSearchChanged,
               decoration: InputDecoration(
-                hintText: 'Buscar por eNCF, Cliente o RNC...',
+                hintText: 'Buscar en facturas cargadas...',
                 prefixIcon: const Icon(Icons.search),
 
                 suffixIcon: _searchController.text.isNotEmpty

@@ -199,7 +199,7 @@ class _EmitInvoiceScreenState extends State<EmitInvoiceScreen> {
   Future<void> _emitInvoice() async {
     if (_isEmitting || _isGettingLocation) return;
     final client = _selectedClient;
-    if (client == null) {
+    if (_encfType == '31' && client == null) {
       _showError('Por favor seleccione un cliente.');
       return;
     }
@@ -218,6 +218,7 @@ class _EmitInvoiceScreenState extends State<EmitInvoiceScreen> {
               productName: item.product.name,
               quantity: item.quantity,
               price: item.product.price,
+              taxRate: item.product.itbisPercent,
               itbis: item.itbis,
               subtotal: item.subtotal,
               total: item.total,
@@ -233,7 +234,7 @@ class _EmitInvoiceScreenState extends State<EmitInvoiceScreen> {
       double readTotal(String key) {
         final value = double.tryParse(calculation[key]?.toString() ?? '');
         if (value == null || !value.isFinite) {
-          throw FormatException('La API no devolvió un $key válido');
+          throw FormatException('El cálculo no devolvió un $key válido');
         }
         return value;
       }
@@ -248,7 +249,8 @@ class _EmitInvoiceScreenState extends State<EmitInvoiceScreen> {
           content: Text(
             'Subtotal: RD\$ ${subtotal.toStringAsFixed(2)}\n'
             'ITBIS: RD\$ ${itbis.toStringAsFixed(2)}\n'
-            'Total: RD\$ ${total.toStringAsFixed(2)}',
+            'Total: RD\$ ${total.toStringAsFixed(2)}\n'
+            '${(calculation['avisos'] is List ? calculation['avisos'] as List : []).join('\n')}',
           ),
           actions: [
             TextButton(
@@ -272,8 +274,8 @@ class _EmitInvoiceScreenState extends State<EmitInvoiceScreen> {
       }
       var result = await _invoiceService.emitInvoice(
         encfType: type,
-        clientRnc: client.rnc,
-        clientName: client.name,
+        clientRnc: client?.rnc ?? '',
+        clientName: client?.name ?? '',
         items: items,
         subtotal: subtotal,
         itbis: itbis,
@@ -293,10 +295,10 @@ class _EmitInvoiceScreenState extends State<EmitInvoiceScreen> {
         warning = 'La API no devolvió el ID. Consulte Mis facturas.';
       } else if (!result.isFinal) {
         try {
-          for (int attempt = 0; attempt < 40 && !result.isFinal; attempt++) {
-            await Future<void>.delayed(const Duration(seconds: 3));
+          for (int attempt = 0; attempt < 2 && !result.isFinal; attempt++) {
+            await Future<void>.delayed(const Duration(seconds: 5));
             if (!mounted) return;
-            result = await _invoiceService.checkDgiiStatus(id!);
+            result = await _invoiceService.checkDgiiStatus(id!, current: result);
             if (!mounted) return;
           }
         } catch (e) {
@@ -318,11 +320,11 @@ class _EmitInvoiceScreenState extends State<EmitInvoiceScreen> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text('Tipo e-CF: $type'),
-                Text('Cliente: ${client.name}'),
+                Text('Cliente: ${client?.name ?? 'Consumidor final'}'),
                 Text('Estado DGII: ${result.status}'),
                 if (result.encf != null) Text('e-NCF: ${result.encf}'),
                 if (result.trackId != null) Text('TrackId: ${result.trackId}'),
-                Text('Total calculado: RD\$ ${total.toStringAsFixed(2)}'),
+                Text('Total API: RD\$ ${result.total.toStringAsFixed(2)}'),
                 if (warning != null) Text(warning),
               ],
             ),

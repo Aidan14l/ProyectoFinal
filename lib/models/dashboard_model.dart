@@ -6,7 +6,7 @@ class MonthlyChartData {
 
   factory MonthlyChartData.fromJson(Map<String, dynamic> json) {
     return MonthlyChartData(
-      label: json['label']?.toString() ?? json['mes']?.toString() ?? '',
+      label: json['periodo']?.toString() ?? json['label']?.toString() ?? json['mes']?.toString() ?? '',
       amount: double.tryParse(json['amount']?.toString() ?? json['total']?.toString() ?? '0.0') ?? 0.0,
     );
   }
@@ -26,8 +26,11 @@ class DashboardModel {
   });
 
   factory DashboardModel.fromJson(Map<String, dynamic> json) {
+    final resumen = json['resumen'] is Map ? json['resumen'] as Map : json;
     List rawChart = [];
-    if (json['chartData'] is List) {
+    if (json['por_mes'] is List) {
+      rawChart = json['por_mes'];
+    } else if (json['chartData'] is List) {
       rawChart = json['chartData'];
     } else if (json['grafico'] is List) {
       rawChart = json['grafico'];
@@ -40,9 +43,9 @@ class DashboardModel {
         .toList();
 
     return DashboardModel(
-      totalInvoiced: double.tryParse(json['totalInvoiced']?.toString() ?? json['total_facturado']?.toString() ?? '0.0') ?? 0.0,
-      totalItbis: double.tryParse(json['totalItbis']?.toString() ?? json['total_itbis']?.toString() ?? '0.0') ?? 0.0,
-      totalCount: int.tryParse(json['totalCount']?.toString() ?? json['cantidad_facturas']?.toString() ?? '0') ?? 0,
+      totalInvoiced: double.tryParse((resumen['total'] ?? resumen['totalInvoiced'])?.toString() ?? json['total_facturado']?.toString() ?? '0.0') ?? 0.0,
+      totalItbis: double.tryParse((resumen['itbis'] ?? resumen['totalItbis'])?.toString() ?? json['total_itbis']?.toString() ?? '0.0') ?? 0.0,
+      totalCount: int.tryParse((resumen['facturas'] ?? resumen['totalCount'])?.toString() ?? json['cantidad_facturas']?.toString() ?? '0') ?? 0,
       chartData: parsedChart,
     );
   }

@@ -1,3 +1,5 @@
+import 'dart:convert';
+import '../core/services/storage_service.dart';
 import 'package:flutter/material.dart';
 import '../core/network/api_client.dart';
 import '../models/user_model.dart';
@@ -133,9 +135,13 @@ class AuthProvider extends ChangeNotifier {
     }
   }
 
-  void updateProfileImage(String imagePath) {
+  Future<void> updateProfileImage(String imagePath) async {
     if (_currentUser != null) {
-      _currentUser = _currentUser!.copyWith(profileImage: imagePath);
+      final response = await _apiClient.uploadImage('/auth/me/foto', imagePath, 'foto');
+      if (response is! Map || response['ok'] != true || response['foto_url'] == null) throw Exception('No se guardó la foto');
+      if (_currentUser == null) return;
+      _currentUser = _currentUser!.copyWith(profileImage: response['foto_url'].toString());
+      await StorageService().saveUserData(jsonEncode(_currentUser!.toJson()));
       notifyListeners();
     }
   }

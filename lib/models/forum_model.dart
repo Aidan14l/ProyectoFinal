@@ -13,22 +13,19 @@ class ForumAnswerModel {
 
   factory ForumAnswerModel.fromJson(Map<String, dynamic> json) {
     return ForumAnswerModel(
-      id: json['id']?.toString() ?? json['_id']?.toString(),
-      authorName: json['authorName']?.toString() ?? json['autor']?.toString() ?? json['usuario']?.toString() ?? 'Anónimo',
-      answer: json['answer']?.toString() ?? json['respuesta']?.toString() ?? json['contenido']?.toString() ?? '',
-      createdAt: json['createdAt'] != null
-          ? DateTime.tryParse(json['createdAt'].toString()) ?? DateTime.now()
-          : (json['fecha'] != null ? DateTime.tryParse(json['fecha'].toString()) ?? DateTime.now() : DateTime.now()),
+      id: json['id']?.toString(),
+
+      authorName: json['autor']?.toString() ?? 'Anónimo',
+
+      answer: json['contenido']?.toString() ?? '',
+
+      createdAt:
+          DateTime.tryParse(json['creado']?.toString() ?? '') ?? DateTime.now(),
     );
   }
 
   Map<String, dynamic> toJson() {
-    return {
-      if (id != null) 'id': id,
-      'authorName': authorName,
-      'answer': answer,
-      'respuesta': answer,
-    };
+    return {'contenido': answer};
   }
 }
 
@@ -39,6 +36,7 @@ class ForumPostModel {
   final String question;
   final List<ForumAnswerModel> answers;
   final DateTime createdAt;
+  final int totalAnswers;
 
   ForumPostModel({
     required this.id,
@@ -47,38 +45,43 @@ class ForumPostModel {
     required this.question,
     required this.answers,
     required this.createdAt,
+    this.totalAnswers = 0,
   });
 
   factory ForumPostModel.fromJson(Map<String, dynamic> json) {
-    List rawAnswers = [];
-    if (json['answers'] is List) {
-      rawAnswers = json['answers'];
-    } else if (json['respuestas'] is List) {
-      rawAnswers = json['respuestas'];
-    }
+    final rawAnswers = json['respuestas'];
 
-    final parsedAnswers = rawAnswers
-        .map((a) => ForumAnswerModel.fromJson(Map<String, dynamic>.from(a)))
-        .toList();
+    final answers = rawAnswers is List
+        ? rawAnswers
+              .whereType<Map>()
+              .map(
+                (item) =>
+                    ForumAnswerModel.fromJson(Map<String, dynamic>.from(item)),
+              )
+              .toList()
+        : <ForumAnswerModel>[];
 
     return ForumPostModel(
-      id: json['id']?.toString() ?? json['_id']?.toString() ?? '',
-      authorName: json['authorName']?.toString() ?? json['autor']?.toString() ?? json['usuario']?.toString() ?? 'Anónimo',
-      title: json['title']?.toString() ?? json['titulo']?.toString() ?? '',
-      question: json['question']?.toString() ?? json['pregunta']?.toString() ?? json['contenido']?.toString() ?? '',
-      answers: parsedAnswers,
-      createdAt: json['createdAt'] != null
-          ? DateTime.tryParse(json['createdAt'].toString()) ?? DateTime.now()
-          : (json['fecha'] != null ? DateTime.tryParse(json['fecha'].toString()) ?? DateTime.now() : DateTime.now()),
+      id: json['id']?.toString() ?? '',
+
+      authorName: json['autor']?.toString() ?? 'Anónimo',
+
+      title: json['titulo']?.toString() ?? '',
+
+      question: json['contenido']?.toString() ?? '',
+
+      answers: answers,
+
+      createdAt:
+          DateTime.tryParse(json['creado']?.toString() ?? '') ?? DateTime.now(),
+
+      totalAnswers:
+          int.tryParse(json['total_respuestas']?.toString() ?? '') ??
+          answers.length,
     );
   }
 
   Map<String, dynamic> toJson() {
-    return {
-      'title': title,
-      'titulo': title,
-      'question': question,
-      'pregunta': question,
-    };
+    return {'titulo': title, 'contenido': question};
   }
 }

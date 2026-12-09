@@ -4,8 +4,9 @@ import '../../providers/auth_provider.dart';
 
 class ChangePasswordScreen extends StatefulWidget {
   final String? initialCurrentPassword;
+  final bool requiredChange;
 
-  const ChangePasswordScreen({super.key, this.initialCurrentPassword});
+  const ChangePasswordScreen({super.key, this.initialCurrentPassword, this.requiredChange = false});
 
   @override
   State<ChangePasswordScreen> createState() => _ChangePasswordScreenState();
@@ -49,7 +50,7 @@ class _ChangePasswordScreenState extends State<ChangePasswordScreen> {
             backgroundColor: Colors.green,
           ),
         );
-        Navigator.pop(context);
+        if (!widget.requiredChange) Navigator.pop(context);
       } else if (authProvider.errorMessage != null) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
@@ -67,6 +68,7 @@ class _ChangePasswordScreenState extends State<ChangePasswordScreen> {
 
     return Scaffold(
       appBar: AppBar(
+        automaticallyImplyLeading: !widget.requiredChange,
         title: const Text('Cambiar Contraseña'),
       ),
       body: SafeArea(

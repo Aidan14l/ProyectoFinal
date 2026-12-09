@@ -6,6 +6,8 @@ class InvoiceItemModel {
   final double itbis;
   final double subtotal;
   final double total;
+  final double? taxRate;
+  final int bienServicio;
 
   InvoiceItemModel({
     this.productId,
@@ -15,6 +17,8 @@ class InvoiceItemModel {
     required this.itbis,
     required this.subtotal,
     required this.total,
+    this.taxRate,
+    this.bienServicio = 2,
   });
 
   factory InvoiceItemModel.fromJson(Map<String, dynamic> json) {
@@ -23,7 +27,7 @@ class InvoiceItemModel {
         1;
 
     final prc =
-        double.tryParse((json['precio'] ?? json['price'] ?? 0).toString()) ??
+        double.tryParse((json['precio_unitario'] ?? json['precio'] ?? json['price'] ?? 0).toString()) ??
         0.0;
 
     final sub =
@@ -40,12 +44,14 @@ class InvoiceItemModel {
           json['productId']?.toString(),
 
       productName:
-          json['nombre']?.toString() ??
+          json['descripcion']?.toString() ?? json['nombre']?.toString() ??
           json['productName']?.toString() ??
           json['producto']?.toString() ??
           'Producto',
 
       quantity: qty,
+      taxRate: double.tryParse(json['tasa_itbis']?.toString() ?? ''),
+      bienServicio: int.tryParse(json['bien_servicio']?.toString() ?? '') ?? 2,
       price: prc,
       itbis: itb,
       subtotal: sub,
@@ -54,15 +60,11 @@ class InvoiceItemModel {
   }
 
   Map<String, dynamic> toJson() {
-    if (productId == null || productId!.isEmpty) {
-      throw ArgumentError('El producto debe tener un ID');
-    }
-
     if (quantity <= 0) {
       throw ArgumentError('La cantidad debe ser mayor que cero');
     }
 
-    return {'producto_id': productId, 'cantidad': quantity};
+    return {'descripcion': productName, 'cantidad': quantity, 'precio_unitario': price, 'tasa_itbis': taxRate ?? (subtotal == 0 ? 0 : (itbis / subtotal * 100).round()), 'bien_servicio': bienServicio};
   }
 }
 
@@ -84,6 +86,8 @@ class InvoiceModel {
   final String? qrCode;
   final DateTime createdAt;
   final bool isFinal;
+  final String? dgiiMessage;
+  final String? dgiiSuggestion;
 
   InvoiceModel({
     this.id,
@@ -103,9 +107,26 @@ class InvoiceModel {
     this.qrCode,
     required this.createdAt,
     this.isFinal = false,
+    this.dgiiMessage,
+    this.dgiiSuggestion,
   });
 
+  InvoiceModel withStatus(Map<String, dynamic> json) => InvoiceModel(
+    id: id, encfType: encfType, encf: json['ncf']?.toString() ?? encf,
+    clientRnc: clientRnc, clientName: clientName, items: items,
+    subtotal: subtotal, itbis: itbis, total: total,
+    latitude: latitude, longitude: longitude,
+    status: json['estado_dgii'].toString(),
+    trackId: json['track_id']?.toString() ?? trackId,
+    pdfUrl: pdfUrl, qrCode: qrCode, createdAt: createdAt,
+    isFinal: json['es_final'] == true,
+    dgiiMessage: json['mensaje_dgii']?.toString(),
+    dgiiSuggestion: json['sugerencia']?.toString(),
+  );
+
   factory InvoiceModel.fromJson(Map<String, dynamic> json) {
+    final receptor = json['receptor'] is Map ? json['receptor'] as Map : {};
+    final ubicacion = json['ubicacion'] is Map ? json['ubicacion'] as Map : {};
     List rawItems = [];
 
     if (json['items'] is List) {
@@ -129,16 +150,16 @@ class InvoiceModel {
           json['tipo']?.toString() ??
           '',
 
-      encf: json['encf']?.toString() ?? json['eNCF']?.toString(),
+      encf: json['ncf']?.toString() ?? json['encf']?.toString() ?? json['eNCF']?.toString(),
 
       clientRnc:
-          json['rnc_cliente']?.toString() ??
+          receptor['rnc']?.toString() ?? json['rnc_cliente']?.toString() ??
           json['rnc']?.toString() ??
           json['clientRnc']?.toString() ??
           '',
 
       clientName:
-          json['nombre_cliente']?.toString() ??
+          receptor['razon_social']?.toString() ?? json['nombre_cliente']?.toString() ??
           json['razon_social']?.toString() ??
           json['clientName']?.toString() ??
           (json['cliente'] is String ? json['cliente'] : ''),
@@ -147,20 +168,20 @@ class InvoiceModel {
 
       subtotal: double.tryParse(json['subtotal']?.toString() ?? '') ?? 0.0,
 
-      itbis: double.tryParse(json['itbis']?.toString() ?? '') ?? 0.0,
+      itbis: double.tryParse((json['total_itbis'] ?? json['itbis'])?.toString() ?? '') ?? 0.0,
 
       total: double.tryParse(json['total']?.toString() ?? '') ?? 0.0,
 
       latitude: double.tryParse(
-        (json['latitud'] ?? json['latitude'] ?? json['lat'] ?? '').toString(),
+        (ubicacion['latitud'] ?? json['latitud'] ?? json['latitude'] ?? json['lat'] ?? '').toString(),
       ),
 
       longitude: double.tryParse(
-        (json['longitud'] ?? json['longitude'] ?? json['lng'] ?? '').toString(),
+        (ubicacion['longitud'] ?? json['longitud'] ?? json['longitude'] ?? json['lng'] ?? '').toString(),
       ),
 
       status:
-          json['estado']?.toString() ??
+          json['estado_dgii']?.toString() ?? json['estado']?.toString() ??
           json['status']?.toString() ??
           'Pendiente',
 
@@ -171,17 +192,19 @@ class InvoiceModel {
           json['pdfUrl']?.toString() ??
           json['pdf']?.toString(),
 
-      qrCode: json['qr']?.toString() ?? json['qrCode']?.toString(),
+      qrCode: json['qr_url']?.toString() ?? json['qr']?.toString() ?? json['qrCode']?.toString(),
 
       createdAt:
           DateTime.tryParse(
-            (json['created_at'] ?? json['createdAt'] ?? json['fecha'] ?? '')
+            (json['creado'] ?? json['fecha_emision'] ?? json['created_at'] ?? json['createdAt'] ?? json['fecha'] ?? '')
                 .toString(),
           ) ??
           DateTime.now(),
 
+      dgiiMessage: json['mensaje_dgii']?.toString(),
+      dgiiSuggestion: json['sugerencia']?.toString(),
       isFinal:
-          json['es_final'] == true ||
+          ['aceptado', 'aceptado_obs', 'rechazado', 'aceptado_condicional', 'aceptado condicional'].contains((json['estado_dgii'] ?? '').toString().toLowerCase()) || json['es_final'] == true ||
           json['es_final'] == 1 ||
           json['es_final']?.toString() == 'true',
     );
@@ -191,8 +214,8 @@ class InvoiceModel {
     return {
       if (id != null) 'id': id,
       'tipo_ecf': encfType,
-      'rnc': clientRnc,
-      'razon_social': clientName,
+      'rnc_receptor': clientRnc,
+      'razon_social_receptor': clientName,
       'items': items.map((e) => e.toJson()).toList(),
       'subtotal': subtotal,
       'itbis': itbis,

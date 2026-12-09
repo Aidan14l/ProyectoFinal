@@ -6,19 +6,40 @@ class VideoService {
 
   VideoService({ApiClient? apiClient}) : _apiClient = apiClient ?? ApiClient();
 
-  /// Obtener lista de videos informativos/educativos
-  Future<List<VideoModel>> getVideos() async {
-    final response = await _apiClient.get('/videos');
+  static const String _endpoint = '/videos';
 
-    List dynamicList = [];
+  /// Obtener lista de videos informativos y educativos
+  Future<List<VideoModel>> getVideos() async {
+    final response = await _apiClient.get(_endpoint);
+
+    List<dynamic> items = [];
+
     if (response is List) {
-      dynamicList = response;
-    } else if (response is Map && response.containsKey('data') && response['data'] is List) {
-      dynamicList = response['data'];
-    } else if (response is Map && response.containsKey('videos') && response['videos'] is List) {
-      dynamicList = response['videos'];
+      items = response;
+    } else if (response is Map) {
+      if (response['ok'] == false) {
+        throw Exception(
+          response['message'] ??
+              response['error'] ??
+              'Error al obtener los videos',
+        );
+      }
+
+      final data = response['data'] ?? response['videos'];
+
+      if (data is List) {
+        items = data;
+      } else if (data is Map && data['videos'] is List) {
+        items = data['videos'];
+      } else {
+        throw FormatException('Formato de videos no reconocido');
+      }
+    } else {
+      throw FormatException('Respuesta de videos inválida');
     }
 
-    return dynamicList.map((item) => VideoModel.fromJson(Map<String, dynamic>.from(item))).toList();
+    return items
+        .map((item) => VideoModel.fromJson(Map<String, dynamic>.from(item)))
+        .toList();
   }
 }

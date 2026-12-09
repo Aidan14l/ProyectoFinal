@@ -6,31 +6,59 @@ class NewsService {
 
   NewsService({ApiClient? apiClient}) : _apiClient = apiClient ?? ApiClient();
 
-  /// Obtener listado de noticias de la comunidad / DGII
-  Future<List<NewsModel>> getNews() async {
-    final response = await _apiClient.get('/news');
+  static const String _endpoint = '/noticias';
 
-    List dynamicList = [];
+  /// Obtener listado de noticias
+  Future<List<NewsModel>> getNews() async {
+    final response = await _apiClient.get(_endpoint);
+
+    List<dynamic> items = [];
+
     if (response is List) {
-      dynamicList = response;
-    } else if (response is Map && response.containsKey('data') && response['data'] is List) {
-      dynamicList = response['data'];
-    } else if (response is Map && response.containsKey('news') && response['news'] is List) {
-      dynamicList = response['news'];
+      items = response;
+    } else if (response is Map) {
+      final data = response['data'] ?? response['noticias'] ?? response['news'];
+
+      if (data is List) {
+        items = data;
+      } else if (data is Map && data['noticias'] is List) {
+        items = data['noticias'];
+      } else {
+        throw FormatException('Formato de noticias no reconocido');
+      }
+    } else {
+      throw FormatException('Respuesta de noticias inválida');
     }
 
-    return dynamicList.map((item) => NewsModel.fromJson(Map<String, dynamic>.from(item))).toList();
+    return items
+        .map((item) => NewsModel.fromJson(Map<String, dynamic>.from(item)))
+        .toList();
   }
 
-  /// Obtener detalle de noticia por ID
+  /// Obtener detalle de una noticia
   Future<NewsModel> getNewsById(String id) async {
-    final response = await _apiClient.get('/news/$id');
-    Map<String, dynamic> data = {};
-    if (response is Map<String, dynamic>) {
-      data = response.containsKey('data') && response['data'] is Map
-          ? Map<String, dynamic>.from(response['data'])
-          : response;
+    final response = await _apiClient.get('$_endpoint/$id');
+
+    if (response is! Map) {
+      throw FormatException('Respuesta de noticia inválida');
     }
-    return NewsModel.fromJson(data);
+
+    if (response['ok'] == false) {
+      throw Exception(
+        response['message'] ?? response['error'] ?? 'Error al obtener noticia',
+      );
+    }
+
+    dynamic data = response['data'] ?? response;
+
+    if (data is Map && data['noticia'] is Map) {
+      data = data['noticia'];
+    }
+
+    if (data is! Map) {
+      throw FormatException('Formato de noticia inválido');
+    }
+
+    return NewsModel.fromJson(Map<String, dynamic>.from(data));
   }
 }

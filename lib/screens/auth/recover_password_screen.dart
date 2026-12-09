@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../../providers/auth_provider.dart';
-import 'change_password_screen.dart';
 
 class RecoverPasswordScreen extends StatefulWidget {
   const RecoverPasswordScreen({super.key});
@@ -72,17 +71,10 @@ class _RecoverPasswordScreenState extends State<RecoverPasswordScreen> {
           actions: [
             ElevatedButton(
               onPressed: () {
-                Navigator.pop(ctx); // Cerrar diálogo
-                Navigator.pushReplacement(
-                  context,
-                  MaterialPageRoute(
-                    builder: (_) => ChangePasswordScreen(
-                      initialCurrentPassword: tempKey,
-                    ),
-                  ),
-                );
+                Navigator.pop(ctx);
+                Navigator.pop(context);
               },
-              child: const Text('CAMBIAR CLAVE AHORA'),
+              child: const Text('VOLVER A INICIAR SESIÓN'),
             ),
           ],
         ),

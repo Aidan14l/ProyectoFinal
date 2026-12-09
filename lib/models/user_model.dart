@@ -20,9 +20,9 @@ class UserModel {
       id: json['id']?.toString() ?? json['_id']?.toString(),
       name: json['name']?.toString() ?? json['nombre']?.toString() ?? '',
       email: json['email']?.toString() ?? json['correo']?.toString() ?? '',
-      profileImage: json['profileImage']?.toString() ?? json['foto']?.toString(),
+      profileImage: json['foto_url']?.toString() ?? json['profileImage']?.toString() ?? json['foto']?.toString(),
       token: json['token']?.toString(),
-      mustChangePassword: json['mustChangePassword'] == true || json['force_change'] == true,
+      mustChangePassword: json['mustChangePassword'] == true || json['force_change'] == true || json['debe_cambiar_clave'] == true,
     );
   }
 

@@ -24,13 +24,24 @@ class _InvoiceDetailScreenState extends State<InvoiceDetailScreen> {
   late InvoiceModel _currentInvoice;
   bool _isCheckingStatus = false;
   bool _isLoadingDetail = false;
-  XFile? _attachedPhoto;
+  List<Map<String, dynamic>> _attachments = [];
+  bool _uploading = false;
+  bool _sharing = false;
+  Future<void> _loadAttachments() async {
+    final id = _currentInvoice.id;
+    if (id == null) return;
+    try {
+      final items = await _invoiceService.getAttachments(id);
+      if (mounted) setState(() => _attachments = items);
+    } catch (e) { _message('Adjuntos: $e'); }
+  }
 
   @override
   void initState() {
     super.initState();
     _currentInvoice = widget.invoice;
     _loadDetail();
+    _loadAttachments();
   }
 
   void _message(String message) {
@@ -59,8 +70,7 @@ class _InvoiceDetailScreenState extends State<InvoiceDetailScreen> {
     if (id == null || _isCheckingStatus || _isLoadingDetail) return;
     setState(() => _isCheckingStatus = true);
     try {
-      await _invoiceService.checkDgiiStatus(id);
-      final detail = await _invoiceService.getInvoiceById(id);
+      final detail = await _invoiceService.checkDgiiStatus(id, current: _currentInvoice);
       if (!mounted) return;
       setState(() => _currentInvoice = detail);
       _message('Estado actualizado: ${_currentInvoice.status}');
@@ -71,24 +81,24 @@ class _InvoiceDetailScreenState extends State<InvoiceDetailScreen> {
     }
   }
 
-  Uri? get _pdfUri {
-    final pdf = _currentInvoice.pdfUrl;
-    if (pdf == null || pdf.trim().isEmpty) return null;
-    final uri = Uri.tryParse(pdf.trim());
-    if (uri == null) return null;
-    final resolved = Uri.parse('https://factura.ia3x.com/apix/')
-        .resolveUri(uri);
-    if (resolved.scheme != 'https' && resolved.scheme != 'http') return null;
-    return resolved;
-  }
+  bool _isDownloadingPdf = false;
+  bool get _hasPdf => _currentInvoice.id?.isNotEmpty == true;
 
   Future<void> _openPdf() async {
-    final uri = _pdfUri;
-    if (uri == null) {
-      _message('PDF no disponible.');
-      return;
+    if (_isDownloadingPdf || !_hasPdf) return;
+    setState(() => _isDownloadingPdf = true);
+    try {
+      final bytes = await _invoiceService.downloadPdf(_currentInvoice.id!);
+      if (!mounted) return;
+      final directory = await Directory.systemTemp.createTemp('factura_');
+      final file = await File('${directory.path}/factura.pdf').writeAsBytes(bytes);
+      if (!mounted) return;
+      await Share.shareXFiles([XFile(file.path, mimeType: 'application/pdf')], subject: 'Factura electrónica');
+    } catch (e) {
+      _message('No se pudo descargar PDF: $e');
+    } finally {
+      if (mounted) setState(() => _isDownloadingPdf = false);
     }
-    await _openLink(uri);
   }
 
   Future<void> _openLink(Uri uri) async {
@@ -113,19 +123,15 @@ class _InvoiceDetailScreenState extends State<InvoiceDetailScreen> {
     );
   }
 
-  void _shareInvoice() {
-    final text =
-        'Facturación Electrónica DGII (e-CF)\n'
-        'Comprobante: ${_currentInvoice.encf ?? "Tipo " + _currentInvoice.encfType}\n'
-        'Cliente: ${_currentInvoice.clientName}\n'
-        'Total: RD\$ ${_currentInvoice.total.toStringAsFixed(2)}\n'
-        'Estado: ${_currentInvoice.status}\n'
-        '${_pdfUri != null ? "Ver PDF: $_pdfUri" : ""}';
-
-    Share.share(
-      text,
-      subject: 'Comprobante Electrónico ${_currentInvoice.encf ?? ""}',
-    );
+  Future<void> _shareInvoice() async {
+    final id = _currentInvoice.id;
+    if (id == null || _sharing) return;
+    setState(() => _sharing = true);
+    try {
+      final url = await _invoiceService.shareLink(id);
+      if (mounted) await Share.share(url, subject: 'Factura electrónica');
+    } catch (e) { _message('No se pudo compartir: $e'); }
+    finally { if (mounted) setState(() => _sharing = false); }
   }
 
   void _attachPhoto() async {
@@ -156,16 +162,15 @@ class _InvoiceDetailScreenState extends State<InvoiceDetailScreen> {
 
       if (!mounted) return;
       if (img != null) {
-        setState(() {
-          _attachedPhoto = img;
-        });
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text(
-              'Foto seleccionada temporalmente. No se ha guardado en la factura.',
-            ),
-          ),
-        );
+        final id = _currentInvoice.id;
+        if (id == null || _uploading) return;
+        setState(() => _uploading = true);
+        try {
+          final item = await _invoiceService.uploadAttachment(id, img.path);
+          if (mounted) setState(() => _attachments.add(item));
+          _message('Foto guardada en la factura');
+        } catch (e) { _message('No se pudo guardar: $e'); }
+        finally { if (mounted) setState(() => _uploading = false); }
       }
     }
   }
@@ -181,13 +186,13 @@ class _InvoiceDetailScreenState extends State<InvoiceDetailScreen> {
           IconButton(
             icon: const Icon(Icons.share),
             tooltip: 'Compartir Factura',
-            onPressed: _shareInvoice,
+            onPressed: _sharing ? null : _shareInvoice,
           ),
-          if (_pdfUri != null)
+          if (_hasPdf)
             IconButton(
               icon: const Icon(Icons.picture_as_pdf),
               tooltip: 'Ver PDF',
-              onPressed: _openPdf,
+              onPressed: _isDownloadingPdf ? null : _openPdf,
             ),
         ],
       ),
@@ -411,31 +416,19 @@ class _InvoiceDetailScreenState extends State<InvoiceDetailScreen> {
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     const Text(
-                      'Foto temporal / Comprobante físico:',
+                      'Adjuntos de factura:',
                       style: TextStyle(
                         fontWeight: FontWeight.bold,
                         fontSize: 15,
                       ),
                     ),
                     const SizedBox(height: 8),
-                    if (_attachedPhoto != null)
-                      ClipRRect(
-                        borderRadius: BorderRadius.circular(8),
-                        child: Image.file(
-                          File(_attachedPhoto!.path),
-                          height: 180,
-                          fit: BoxFit.cover,
-                        ),
-                      ),
-                    const SizedBox(height: 8),
+                    for (final item in _attachments)
+                      Padding(padding: const EdgeInsets.only(bottom: 8), child: Image.network(item['url'].toString(), height: 180, fit: BoxFit.contain, errorBuilder: (_, error, stack) => const Text('No se pudo cargar la imagen'))),
                     OutlinedButton.icon(
-                      onPressed: _attachPhoto,
+                      onPressed: _uploading || _attachments.length >= 5 ? null : _attachPhoto,
                       icon: const Icon(Icons.camera_alt_outlined),
-                      label: Text(
-                        _attachedPhoto == null
-                            ? 'Adjuntar Foto / Firma'
-                            : 'Cambiar Foto',
-                      ),
+                      label: Text(_uploading ? 'Guardando...' : 'Adjuntar foto (${_attachments.length}/5)'),
                     ),
                   ],
                 ),
@@ -448,7 +441,7 @@ class _InvoiceDetailScreenState extends State<InvoiceDetailScreen> {
               children: [
                 Expanded(
                   child: ElevatedButton.icon(
-                    onPressed: _shareInvoice,
+                    onPressed: _sharing ? null : _shareInvoice,
                     icon: const Icon(Icons.send),
                     label: const Text('COMPARTIR'),
                     style: ElevatedButton.styleFrom(
@@ -458,11 +451,11 @@ class _InvoiceDetailScreenState extends State<InvoiceDetailScreen> {
                     ),
                   ),
                 ),
-                if (_pdfUri != null) ...[
+                if (_hasPdf) ...[
                   const SizedBox(width: 12),
                   Expanded(
                     child: ElevatedButton.icon(
-                      onPressed: _openPdf,
+                      onPressed: _isDownloadingPdf ? null : _openPdf,
                       icon: const Icon(Icons.picture_as_pdf),
                       label: const Text('ABRIR PDF'),
                       style: ElevatedButton.styleFrom(

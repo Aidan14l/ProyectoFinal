@@ -16,26 +16,89 @@ class VideoModel {
   });
 
   factory VideoModel.fromJson(Map<String, dynamic> json) {
-    final vUrl = json['videoUrl']?.toString() ?? json['url']?.toString() ?? json['youtube_url']?.toString() ?? '';
-    
-    // Extraer ID de YouTube si aplica
-    String? ytId = json['youtubeId']?.toString();
-    if (ytId == null && vUrl.contains('v=')) {
-      ytId = Uri.parse(vUrl).queryParameters['v'];
-    } else if (ytId == null && vUrl.contains('youtu.be/')) {
-      ytId = vUrl.split('youtu.be/').last.split('?').first;
-    }
+    final rawUrl =
+        (json['url_video'] ??
+                json['video_url'] ??
+                json['youtube_url'] ??
+                json['videoUrl'] ??
+                json['url'] ??
+                '')
+            .toString()
+            .trim();
 
-    final thumb = json['thumbnailUrl']?.toString() ?? json['miniatura']?.toString() ?? 
-        (ytId != null ? 'https://img.youtube.com/vi/$ytId/hqdefault.jpg' : null);
+    final youtubeId =
+        _validateYoutubeId(
+          json['youtube_id']?.toString() ?? json['youtubeId']?.toString(),
+        ) ??
+        _extractYoutubeId(rawUrl);
+
+    final videoUrl = rawUrl.isEmpty && youtubeId != null
+        ? 'https://www.youtube.com/watch?v=$youtubeId'
+        : rawUrl;
+
+    final thumbnail =
+        (json['miniatura'] ??
+                json['url_miniatura'] ??
+                json['thumbnail_url'] ??
+                json['thumbnailUrl'] ??
+                '')
+            .toString()
+            .trim();
 
     return VideoModel(
-      id: json['id']?.toString() ?? json['_id']?.toString() ?? '',
-      title: json['title']?.toString() ?? json['titulo']?.toString() ?? '',
-      description: json['description']?.toString() ?? json['descripcion']?.toString(),
-      thumbnailUrl: thumb,
-      videoUrl: vUrl,
-      youtubeId: ytId,
+      id: (json['id'] ?? json['_id'] ?? '').toString(),
+
+      title: (json['titulo'] ?? json['title'] ?? '').toString(),
+
+      description: (json['descripcion'] ?? json['description'])?.toString(),
+
+      thumbnailUrl: thumbnail.isNotEmpty
+          ? thumbnail
+          : youtubeId != null
+          ? 'https://img.youtube.com/vi/$youtubeId/hqdefault.jpg'
+          : null,
+
+      videoUrl: videoUrl,
+      youtubeId: youtubeId,
     );
+  }
+
+  /// Extraer el ID de diferentes enlaces de YouTube.
+  static String? _extractYoutubeId(String url) {
+    final uri = Uri.tryParse(url);
+
+    if (uri == null) return null;
+
+    final host = uri.host.toLowerCase();
+
+    if (host == 'youtu.be' && uri.pathSegments.isNotEmpty) {
+      return _validateYoutubeId(uri.pathSegments.first);
+    }
+
+    if (host == 'youtube.com' || host.endsWith('.youtube.com')) {
+      final queryId = uri.queryParameters['v'];
+
+      if (queryId != null) {
+        return _validateYoutubeId(queryId);
+      }
+
+      final segments = uri.pathSegments;
+
+      if (segments.length >= 2 &&
+          ['embed', 'shorts', 'live'].contains(segments.first)) {
+        return _validateYoutubeId(segments[1]);
+      }
+    }
+
+    return null;
+  }
+
+  /// Validar el formato del ID de YouTube.
+  static String? _validateYoutubeId(String? id) {
+    if (id == null) return null;
+
+    final value = id.trim();
+
+    return RegExp(r'^[a-zA-Z0-9_-]{11}$').hasMatch(value) ? value : null;
   }
 }

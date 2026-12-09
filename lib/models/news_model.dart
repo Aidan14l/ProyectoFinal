@@ -14,14 +14,38 @@ class NewsModel {
   });
 
   factory NewsModel.fromJson(Map<String, dynamic> json) {
+    final rawDate =
+        json['fecha_publicacion'] ??
+        json['fecha'] ??
+        json['created_at'] ??
+        json['createdAt'] ??
+        json['date'];
+
+    final rawImage =
+        json['imagen_url'] ??
+        json['url_imagen'] ??
+        json['imagen'] ??
+        json['image_url'] ??
+        json['imageUrl'];
+
+    final image = rawImage?.toString().trim();
+
     return NewsModel(
-      id: json['id']?.toString() ?? json['_id']?.toString() ?? '',
-      title: json['title']?.toString() ?? json['titulo']?.toString() ?? '',
-      content: json['content']?.toString() ?? json['contenido']?.toString() ?? json['cuerpo']?.toString() ?? '',
-      imageUrl: json['imageUrl']?.toString() ?? json['imagen']?.toString() ?? json['url_imagen']?.toString(),
-      date: json['date'] != null
-          ? DateTime.tryParse(json['date'].toString()) ?? DateTime.now()
-          : (json['fecha'] != null ? DateTime.tryParse(json['fecha'].toString()) ?? DateTime.now() : DateTime.now()),
+      id: (json['id'] ?? json['_id'] ?? '').toString(),
+
+      title: (json['titulo'] ?? json['title'] ?? '').toString(),
+
+      content:
+          (json['contenido'] ??
+                  json['cuerpo'] ??
+                  json['descripcion'] ??
+                  json['content'] ??
+                  '')
+              .toString(),
+
+      imageUrl: image == null || image.isEmpty ? null : image,
+
+      date: DateTime.tryParse(rawDate?.toString() ?? '') ?? DateTime.now(),
     );
   }
 }
