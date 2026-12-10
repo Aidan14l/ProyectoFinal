@@ -1,4 +1,5 @@
-import 'dart:io';
+import '../extras/extra_screens.dart';
+import '../../core/network/api_client.dart';
 
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
@@ -70,9 +71,13 @@ class _InvoiceDetailScreenState extends State<InvoiceDetailScreen> {
     if (id == null || _isCheckingStatus || _isLoadingDetail) return;
     setState(() => _isCheckingStatus = true);
     try {
-      final detail = await _invoiceService.checkDgiiStatus(id, current: _currentInvoice);
+      while (mounted && !_currentInvoice.isFinal) {
+        final detail = await _invoiceService.checkDgiiStatus(id, current: _currentInvoice);
+        if (!mounted) return;
+        setState(() => _currentInvoice = detail);
+        if (!detail.isFinal) await Future<void>.delayed(const Duration(seconds: 5));
+      }
       if (!mounted) return;
-      setState(() => _currentInvoice = detail);
       _message('Estado actualizado: ${_currentInvoice.status}');
     } catch (e) {
       _message('Error al verificar estado: $e');
@@ -90,10 +95,10 @@ class _InvoiceDetailScreenState extends State<InvoiceDetailScreen> {
     try {
       final bytes = await _invoiceService.downloadPdf(_currentInvoice.id!);
       if (!mounted) return;
-      final directory = await Directory.systemTemp.createTemp('factura_');
-      final file = await File('${directory.path}/factura.pdf').writeAsBytes(bytes);
-      if (!mounted) return;
-      await Share.shareXFiles([XFile(file.path, mimeType: 'application/pdf')], subject: 'Factura electrónica');
+      if (ApiClient.cachedReads.value.contains('/facturas/${Uri.encodeComponent(_currentInvoice.id!)}/pdf')) {
+        _message('Mostrando el PDF guardado anteriormente.');
+      }
+      await Navigator.push(context, MaterialPageRoute(builder: (_) => PdfScreen(bytes: bytes)));
     } catch (e) {
       _message('No se pudo descargar PDF: $e');
     } finally {
@@ -183,6 +188,25 @@ class _InvoiceDetailScreenState extends State<InvoiceDetailScreen> {
       appBar: AppBar(
         title: const Text('Detalle de e-CF'),
         actions: [
+          if (_currentInvoice.id != null) PopupMenuButton<String>(
+            onSelected: (v) async {
+              final id = _currentInvoice.id!;
+              final type = _currentInvoice.encfType;
+              if (v != 'firma' && !NoteScreen.supportsInvoiceType(type)) return;
+              final changed = await Navigator.push<bool>(context,
+                MaterialPageRoute<bool>(builder: (_) => v == 'firma'
+                  ? SignatureScreen(id: id)
+                  : NoteScreen(id: id, credit: v == 'credito', invoiceType: type)));
+              if (mounted && changed == true) { await _loadDetail(); await _loadAttachments(); }
+            },
+            itemBuilder: (_) => [
+              const PopupMenuItem(value: 'firma', child: Text('Firma dibujada')),
+              if (NoteScreen.supportsInvoiceType(_currentInvoice.encfType)) ...[
+                const PopupMenuItem(value: 'credito', child: Text('Nota de crédito')),
+                const PopupMenuItem(value: 'debito', child: Text('Nota de débito')),
+              ],
+            ],
+          ),
           IconButton(
             icon: const Icon(Icons.share),
             tooltip: 'Compartir Factura',
@@ -357,7 +381,7 @@ class _InvoiceDetailScreenState extends State<InvoiceDetailScreen> {
 
             // Resumen de Totales
             Card(
-              color: Colors.blue.shade50,
+              color: Theme.of(context).colorScheme.surfaceContainerHighest,
               child: Padding(
                 padding: const EdgeInsets.all(16.0),
                 child: Column(
@@ -394,10 +418,10 @@ class _InvoiceDetailScreenState extends State<InvoiceDetailScreen> {
                         ),
                         Text(
                           'RD\$ ${_currentInvoice.total.toStringAsFixed(2)}',
-                          style: const TextStyle(
+                          style: TextStyle(
                             fontWeight: FontWeight.bold,
                             fontSize: 20,
-                            color: Colors.blueAccent,
+                            color: Theme.of(context).colorScheme.primary,
                           ),
                         ),
                       ],

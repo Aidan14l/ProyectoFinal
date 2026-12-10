@@ -1,3 +1,4 @@
+import '../../theme_preference.dart';
 import 'company_screen.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
@@ -46,7 +47,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
           content: Text('ADVERTENCIA: Está prohibido usar la matrícula demo 99999999 para evaluaciones.'),
-          backgroundColor: Colors.red,
         ),
       );
       return;
@@ -106,6 +106,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
 
     return Scaffold(
       appBar: AppBar(
+        leading: PopupMenuButton<ThemeMode>(icon: const Icon(Icons.brightness_6), tooltip: "Tema", onSelected: saveTheme, itemBuilder: (_) => const [PopupMenuItem(value:ThemeMode.system,child:Text("Automático")),PopupMenuItem(value:ThemeMode.light,child:Text("Claro")),PopupMenuItem(value:ThemeMode.dark,child:Text("Oscuro"))]),
         title: const Text('Perfil de Usuario y Configuración'),
       ),
       body: SingleChildScrollView(
@@ -120,13 +121,12 @@ class _ProfileScreenState extends State<ProfileScreen> {
                   CircleAvatar(
                     radius: 55,
                     backgroundColor: Colors.blueAccent.shade100,
-                    backgroundImage: user?.profileImage?.startsWith('https://') == true ? NetworkImage(user!.profileImage!) : null,
-                    child: (user?.profileImage?.startsWith('https://') != true)
-                        ? Text(
-                            user?.name.isNotEmpty == true ? user!.name[0].toUpperCase() : 'U',
-                            style: const TextStyle(fontSize: 40, fontWeight: FontWeight.bold, color: Colors.blueAccent),
-                          )
-                        : null,
+                    
+                    child: ClipOval(child: user?.profileImage?.startsWith('https://') == true
+                        ? Image.network(user!.profileImage!, width: 110, height: 110, fit: BoxFit.cover,
+                            errorBuilder: (_, __, ___) => const Icon(Icons.person, size: 55))
+                        : Text(user?.name.isNotEmpty == true ? user!.name[0].toUpperCase() : 'U',
+                            style: const TextStyle(fontSize: 40, fontWeight: FontWeight.bold))),
                   ),
                   Positioned(
                     bottom: 0,

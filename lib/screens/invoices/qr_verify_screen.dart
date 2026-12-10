@@ -124,6 +124,7 @@ class _QrVerifyScreenState extends State<QrVerifyScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
     return Scaffold(
       appBar: AppBar(title: const Text('Verificar Comprobante (QR)')),
 
@@ -205,13 +206,14 @@ class _QrVerifyScreenState extends State<QrVerifyScreen> {
                     Container(
                       padding: const EdgeInsets.all(12),
                       decoration: BoxDecoration(
-                        color: Colors.blue.shade50,
+                        color: colors.secondaryContainer,
                         borderRadius: BorderRadius.circular(8),
-                        border: Border.all(color: Colors.blue.shade200),
+                        border: Border.all(color: colors.outlineVariant),
                       ),
                       child: Text(
                         _resultText!,
-                        style: const TextStyle(
+                        style: TextStyle(
+                          color: colors.onSecondaryContainer,
                           fontSize: 14,
                           fontWeight: FontWeight.w500,
                         ),

@@ -5,6 +5,7 @@ class ProductModel {
   final double price;
   final double itbisRate;
   final String? description;
+  final int bienServicio;
 
   ProductModel({
     this.id,
@@ -13,6 +14,7 @@ class ProductModel {
     required this.price,
     this.itbisRate = 0.18,
     this.description,
+    this.bienServicio = 1,
   });
 
   double get itbisPercent => itbisRate <= 1.0 ? itbisRate * 100 : itbisRate;
@@ -34,6 +36,7 @@ class ProductModel {
       name: json['nombre']?.toString() ?? json['name']?.toString() ?? '',
 
       price: parsedPrice,
+      bienServicio: int.tryParse(json['bien_servicio']?.toString() ?? '') ?? 1,
 
       itbisRate: parsedItbis > 1.0 ? parsedItbis / 100.0 : parsedItbis,
 
@@ -49,6 +52,7 @@ class ProductModel {
       'precio': price,
       'itbis': itbisRate,
       'descripcion': description,
+      'bien_servicio': bienServicio,
     };
   }
 
@@ -59,6 +63,7 @@ class ProductModel {
     double? price,
     double? itbisRate,
     String? description,
+    int? bienServicio,
   }) {
     return ProductModel(
       id: id ?? this.id,
@@ -67,6 +72,7 @@ class ProductModel {
       price: price ?? this.price,
       itbisRate: itbisRate ?? this.itbisRate,
       description: description ?? this.description,
+      bienServicio: bienServicio ?? this.bienServicio,
     );
   }
 }

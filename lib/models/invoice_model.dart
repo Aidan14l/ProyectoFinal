@@ -64,7 +64,7 @@ class InvoiceItemModel {
       throw ArgumentError('La cantidad debe ser mayor que cero');
     }
 
-    return {'descripcion': productName, 'cantidad': quantity, 'precio_unitario': price, 'tasa_itbis': taxRate ?? (subtotal == 0 ? 0 : (itbis / subtotal * 100).round()), 'bien_servicio': bienServicio};
+    return {if (productId != null && productId!.isNotEmpty) 'producto_id': productId, 'descripcion': productName, 'cantidad': quantity, 'precio_unitario': price, 'tasa_itbis': taxRate ?? (subtotal == 0 ? 0 : (itbis / subtotal * 100).round()), 'bien_servicio': bienServicio};
   }
 }
 

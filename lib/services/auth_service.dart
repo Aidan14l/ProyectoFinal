@@ -160,6 +160,7 @@ class AuthService {
   }
 
   Future<UserModel?> getSavedUser() async {
+    if ((await _storageService.getToken())?.isNotEmpty != true) return null;
     final userJson = await _storageService.getUserData();
     if (userJson != null) {
       try {

@@ -148,6 +148,7 @@ class InvoiceMapScreen extends StatelessWidget {
 
     return Scaffold(
       appBar: AppBar(title: Text('Mapa de Facturas (${validInvoices.length})')),
+      bottomNavigationBar: const SafeArea(child: Padding(padding: EdgeInsets.all(8), child: Text('El mapa base requiere internet. Las ubicaciones guardadas permanecen disponibles.', textAlign: TextAlign.center))),
 
       body: FlutterMap(
         options: MapOptions(

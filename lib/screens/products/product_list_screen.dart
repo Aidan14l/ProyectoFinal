@@ -37,11 +37,13 @@ class _ProductListScreenState extends State<ProductListScreen> {
 
     try {
       final list = await _productService.getProducts(query: query);
+      if (!mounted) return;
       setState(() {
         _products = list;
         _isLoading = false;
       });
     } catch (e) {
+      if (!mounted) return;
       setState(() {
         _error = e.toString();
         _isLoading = false;
@@ -80,7 +82,7 @@ class _ProductListScreenState extends State<ProductListScreen> {
         _fetchProducts(_searchController.text);
       } catch (e) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Error al eliminar: $e'), backgroundColor: Colors.red),
+          SnackBar(content: Text('Error al eliminar: $e'),),
         );
       }
     }
