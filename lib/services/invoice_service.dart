@@ -11,11 +11,15 @@ class InvoiceService {
   /// Calcular totales antes de emitir
   Future<Map<String, dynamic>> calculateInvoice({
     required String encfType,
+    String clientRnc = '',
+    String clientName = '',
     required List<InvoiceItemModel> items,
   }) async {
     final response = _parseResponse(await _apiClient.post('/facturas/calcular', body: {
       'tipo_ecf': encfType,
-      'items': items.map((i) => i.toJson()).toList(),
+      if (clientRnc.trim().isNotEmpty) 'rnc_receptor': clientRnc.trim(),
+      if (clientName.trim().isNotEmpty) 'razon_social_receptor': clientName.trim(),
+      'items': items.map((i) => <String, dynamic>{...i.toJson(), if (encfType == '44') 'tasa_itbis': 0}).toList(),
     }));
     final raw = response['calculo'];
     if (raw is! Map) throw FormatException('Cálculo inválido');
@@ -44,7 +48,7 @@ class InvoiceService {
       if (clientName.isNotEmpty) 'razon_social_receptor': clientName,
       'latitud': latitude,
       'longitud': longitude,
-      'items': items.map((i) => i.toJson()).toList(),
+      'items': items.map((i) => <String, dynamic>{...i.toJson(), if (encfType == '44') 'tasa_itbis': 0}).toList(),
     };
 
     final response = await _apiClient.post('/facturas', body: body);
@@ -70,6 +74,7 @@ class InvoiceService {
     final queryParams = {
       'pagina': page.toString(),
       'por_pagina': limit.toString(),
+      if (query != null && query.trim().isNotEmpty) 'q': query.trim(),
     };
 
     final response = await _apiClient.get(

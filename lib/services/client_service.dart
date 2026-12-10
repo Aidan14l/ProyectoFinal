@@ -1,3 +1,4 @@
+import '../core/network/api_exception.dart';
 import '../core/network/api_client.dart';
 import '../models/client_model.dart';
 
@@ -14,10 +15,15 @@ class ClientService {
         ? {'q': query.trim()}
         : null;
 
-    final response = await _apiClient.get(
-      _endpoint,
-      queryParameters: queryParams,
-    );
+    dynamic response;
+    try {
+      response = await _apiClient.get(_endpoint, queryParameters: queryParams);
+    } on ApiException catch (e) {
+      if (!e.isNetworkError || queryParams == null) rethrow;
+      final all = await getClients();
+      final needle = query!.trim().toLowerCase();
+      return all.where((item) => [item.name, item.rnc].any((value) => value.toLowerCase().contains(needle))).toList();
+    }
 
     List<dynamic> items = [];
 

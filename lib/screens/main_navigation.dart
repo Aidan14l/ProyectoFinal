@@ -1,3 +1,4 @@
+import '../core/network/api_client.dart';
 import 'package:flutter/material.dart';
 import 'dashboard/dashboard_screen.dart';
 import 'invoices/emit_invoice_screen.dart';
@@ -36,10 +37,18 @@ class _MainNavigationState extends State<MainNavigation> {
     ];
 
     return Scaffold(
-      body: IndexedStack(
-        index: _currentIndex,
-        children: pages,
-      ),
+      body: Column(children: [
+        ValueListenableBuilder<Set<String>>(valueListenable: ApiClient.cachedReads,
+          builder: (context, cached, _) => cached.isEmpty ? const SizedBox.shrink() : SafeArea(bottom: false, child: MaterialBanner(content: const Text('Datos guardados sin conexión. Pueden estar desactualizados.'), actions: [TextButton(onPressed: () => ApiClient.cachedReads.value = {}, child: const Text('Cerrar'))]))),
+        ValueListenableBuilder<bool>(valueListenable: ApiClient.networkUnavailable,
+          builder: (context, unavailable, _) => unavailable
+            ? Material(color: Theme.of(context).colorScheme.errorContainer,
+                child: Padding(padding: const EdgeInsets.all(8), child: Text(
+                  'Sin conexión con el servidor. Las operaciones de guardado requieren internet.',
+                  style: TextStyle(color: Theme.of(context).colorScheme.onErrorContainer))))
+            : const SizedBox.shrink()),
+        Expanded(child: IndexedStack(index: _currentIndex, children: pages)),
+      ]),
       bottomNavigationBar: BottomNavigationBar(
         currentIndex: _currentIndex,
         onTap: _onTabSelected,

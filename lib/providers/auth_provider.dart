@@ -148,6 +148,7 @@ class AuthProvider extends ChangeNotifier {
 
   Future<void> logout() async {
     await _authService.logout();
+    ApiClient.cachedReads.value = {};
     _currentUser = null;
     _errorMessage = null;
     notifyListeners();

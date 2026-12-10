@@ -22,10 +22,12 @@ class _ProductFormScreenState extends State<ProductFormScreen> {
   late final TextEditingController _descriptionController;
 
   bool _isSaving = false;
+  int _kind = 1;
 
   @override
   void initState() {
     super.initState();
+    _kind = widget.product?.bienServicio == 2 ? 2 : 1;
     _codeController = TextEditingController(text: widget.product?.code ?? '');
     _nameController = TextEditingController(text: widget.product?.name ?? '');
     _priceController = TextEditingController(text: widget.product?.price.toString() ?? '');
@@ -58,6 +60,7 @@ class _ProductFormScreenState extends State<ProductFormScreen> {
       code: _codeController.text.trim(),
       name: _nameController.text.trim(),
       price: priceVal,
+      bienServicio: _kind,
       itbisRate: itbisVal / 100.0,
       description: _descriptionController.text.trim(),
     );
@@ -83,7 +86,7 @@ class _ProductFormScreenState extends State<ProductFormScreen> {
         _isSaving = false;
       });
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Error al guardar: $e'), backgroundColor: Colors.red),
+        SnackBar(content: Text('Error al guardar: $e'),),
       );
     }
   }
@@ -103,6 +106,8 @@ class _ProductFormScreenState extends State<ProductFormScreen> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
+              DropdownButtonFormField<int>(value: _kind, decoration: const InputDecoration(labelText: "Tipo"), items: const [DropdownMenuItem(value:1,child:Text("Bien")),DropdownMenuItem(value:2,child:Text("Servicio"))], onChanged: _isSaving ? null : (v) => setState(() => _kind = v!)),
+              const SizedBox(height:16),
               TextFormField(
                 controller: _codeController,
                 decoration: const InputDecoration(

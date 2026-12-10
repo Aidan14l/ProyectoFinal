@@ -1,3 +1,4 @@
+import 'theme_preference.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'providers/auth_provider.dart';
@@ -5,8 +6,9 @@ import 'screens/auth/login_screen.dart';
 import 'screens/auth/change_password_screen.dart';
 import 'screens/main_navigation.dart';
 
-void main() {
+Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  await loadTheme();
   runApp(const MyApp());
 }
 
@@ -19,8 +21,8 @@ class MyApp extends StatelessWidget {
       providers: [
         ChangeNotifierProvider(create: (_) => AuthProvider()..checkAuthStatus()),
       ],
-      child: MaterialApp(
-        title: 'DGII Facturación Electrónica',
+      child: ValueListenableBuilder<ThemeMode>(valueListenable: themePreference, builder: (context, mode, _) => MaterialApp(
+        title: 'Facturación Electrónica',
         debugShowCheckedModeBanner: false,
         theme: ThemeData(
           useMaterial3: true,
@@ -35,9 +37,9 @@ class MyApp extends StatelessWidget {
           ),
         ),
         darkTheme: ThemeData(useMaterial3: true, colorScheme: ColorScheme.fromSeed(seedColor: Colors.blueAccent, brightness: Brightness.dark)),
-        themeMode: ThemeMode.system,
+        themeMode: mode,
         home: const AuthWrapper(),
-      ),
+      )), 
     );
   }
 }

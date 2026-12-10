@@ -222,7 +222,7 @@ class _CreatePostSheetState extends State<_CreatePostSheet> {
       setState(() => _isSaving = false);
 
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Error: $e'), backgroundColor: Colors.red),
+        SnackBar(content: Text('Error: $e'),),
       );
     }
   }
@@ -377,7 +377,7 @@ class _ForumDetailSheetState extends State<_ForumDetailSheet> {
       if (!mounted) return;
 
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Error: $e'), backgroundColor: Colors.red),
+        SnackBar(content: Text('Error: $e'),),
       );
     } finally {
       if (mounted) {

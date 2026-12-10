@@ -83,7 +83,6 @@ class _RecoverPasswordScreenState extends State<RecoverPasswordScreen> {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(authProvider.errorMessage!),
-          backgroundColor: Colors.red,
         ),
       );
     }

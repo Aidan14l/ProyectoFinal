@@ -1,3 +1,4 @@
+import '../extras/extra_screens.dart';
 import 'package:flutter/material.dart';
 import 'package:geolocator/geolocator.dart';
 
@@ -65,18 +66,29 @@ class _EmitInvoiceScreenState extends State<EmitInvoiceScreen> {
 
   void _showError(String message) {
     ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(message), backgroundColor: Colors.red),
+      SnackBar(
+        content: Text(message, style: TextStyle(color: Theme.of(context).colorScheme.onErrorContainer)),
+        backgroundColor: Theme.of(context).colorScheme.errorContainer,
+      ),
     );
   }
 
   double get _subtotal =>
       _selectedItems.fold(0.0, (sum, item) => sum + item.subtotal);
+  double _itemItbis(SelectedInvoiceItem item) => _encfType == '44' ? 0.0 : item.itbis;
+  double _itemTotal(SelectedInvoiceItem item) => item.subtotal + _itemItbis(item);
   double get _itbis =>
-      _selectedItems.fold(0.0, (sum, item) => sum + item.itbis);
+      _selectedItems.fold(0.0, (sum, item) => sum + _itemItbis(item));
   double get _total => _subtotal + _itbis;
 
   void _selectClient() async {
-    final clients = await _clientService.getClients();
+    final List<ClientModel> clients;
+    try {
+      clients = await _clientService.getClients();
+    } catch (e) {
+      if (mounted) _showError(e.toString());
+      return;
+    }
     if (!mounted) return;
 
     showModalBottomSheet(
@@ -129,7 +141,13 @@ class _EmitInvoiceScreenState extends State<EmitInvoiceScreen> {
   }
 
   void _selectProduct() async {
-    final products = await _productService.getProducts();
+    final List<ProductModel> products;
+    try {
+      products = await _productService.getProducts();
+    } catch (e) {
+      if (mounted) _showError(e.toString());
+      return;
+    }
     if (!mounted) return;
 
     showModalBottomSheet(
@@ -199,8 +217,8 @@ class _EmitInvoiceScreenState extends State<EmitInvoiceScreen> {
   Future<void> _emitInvoice() async {
     if (_isEmitting || _isGettingLocation) return;
     final client = _selectedClient;
-    if (_encfType == '31' && client == null) {
-      _showError('Por favor seleccione un cliente.');
+    if (['31','44','45'].contains(_encfType) && (client == null || client.rnc.trim().isEmpty || client.name.trim().isEmpty)) {
+      _showError('Seleccione un cliente con RNC y razón social.');
       return;
     }
     if (_selectedItems.isEmpty) {
@@ -218,16 +236,19 @@ class _EmitInvoiceScreenState extends State<EmitInvoiceScreen> {
               productName: item.product.name,
               quantity: item.quantity,
               price: item.product.price,
-              taxRate: item.product.itbisPercent,
-              itbis: item.itbis,
+              taxRate: type == '44' ? 0.0 : item.product.itbisPercent,
+              bienServicio: item.product.bienServicio,
+              itbis: _itemItbis(item),
               subtotal: item.subtotal,
-              total: item.total,
+              total: _itemTotal(item),
             ),
           )
           .toList();
 
       final calculation = await _invoiceService.calculateInvoice(
         encfType: type,
+        clientRnc: client?.rnc ?? '',
+        clientName: client?.name ?? '',
         items: items,
       );
       if (!mounted) return;
@@ -295,7 +316,7 @@ class _EmitInvoiceScreenState extends State<EmitInvoiceScreen> {
         warning = 'La API no devolvió el ID. Consulte Mis facturas.';
       } else if (!result.isFinal) {
         try {
-          for (int attempt = 0; attempt < 2 && !result.isFinal; attempt++) {
+          while (mounted && !result.isFinal) {
             await Future<void>.delayed(const Duration(seconds: 5));
             if (!mounted) return;
             result = await _invoiceService.checkDgiiStatus(id!, current: result);
@@ -352,7 +373,7 @@ class _EmitInvoiceScreenState extends State<EmitInvoiceScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('Emitir Factura (e-CF)')),
+      appBar: AppBar(title: const Text('Emitir Factura (e-CF)'), actions: [IconButton(tooltip: 'Borradores', icon: const Icon(Icons.drafts), onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const DraftsScreen()))), IconButton(tooltip: 'Tasas de cambio', icon: const Icon(Icons.currency_exchange), onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const RatesScreen())))]),
       body: SingleChildScrollView(
         padding: const EdgeInsets.all(16.0),
         child: Column(
@@ -374,7 +395,8 @@ class _EmitInvoiceScreenState extends State<EmitInvoiceScreen> {
                       ),
                     ),
                     const SizedBox(height: 8),
-                    Row(
+                    DropdownButton<String>(value: _encfType, isExpanded: true, items: const [DropdownMenuItem(value:'31',child:Text('31 · Crédito fiscal')),DropdownMenuItem(value:'32',child:Text('32 · Consumo')),DropdownMenuItem(value:'44',child:Text('44 · Regímenes especiales')),DropdownMenuItem(value:'45',child:Text('45 · Gubernamental'))], onChanged: _isEmitting ? null : (v) => setState(() => _encfType = v!)),
+                    if (false) Row(
                       children: [
                         Expanded(
                           child: RadioListTile<String>(
@@ -444,9 +466,9 @@ class _EmitInvoiceScreenState extends State<EmitInvoiceScreen> {
             Container(
               padding: const EdgeInsets.all(12),
               decoration: BoxDecoration(
-                color: Colors.blue.shade50,
+                color: Theme.of(context).colorScheme.surfaceContainerHigh,
                 borderRadius: BorderRadius.circular(8),
-                border: Border.all(color: Colors.blue.shade200),
+                border: Border.all(color: Theme.of(context).colorScheme.outlineVariant),
               ),
               child: Row(
                 children: [
@@ -487,8 +509,8 @@ class _EmitInvoiceScreenState extends State<EmitInvoiceScreen> {
                   icon: const Icon(Icons.add_shopping_cart, size: 18),
                   label: const Text('Agregar'),
                   style: ElevatedButton.styleFrom(
-                    backgroundColor: Colors.green,
-                    foregroundColor: Colors.white,
+                    backgroundColor: Theme.of(context).colorScheme.secondaryContainer,
+                    foregroundColor: Theme.of(context).colorScheme.onSecondaryContainer,
                   ),
                 ),
               ],
@@ -500,7 +522,7 @@ class _EmitInvoiceScreenState extends State<EmitInvoiceScreen> {
                     padding: const EdgeInsets.all(24),
                     alignment: Alignment.center,
                     decoration: BoxDecoration(
-                      border: Border.all(color: Colors.grey.shade300),
+                      border: Border.all(color: Theme.of(context).colorScheme.outlineVariant),
                       borderRadius: BorderRadius.circular(8),
                     ),
                     child: const Text('No hay productos agregados'),
@@ -531,7 +553,7 @@ class _EmitInvoiceScreenState extends State<EmitInvoiceScreen> {
                                       ),
                                     ),
                                     Text(
-                                      'Precio: RD\$ ${item.product.price.toStringAsFixed(2)} | ITBIS: RD\$ ${item.itbis.toStringAsFixed(2)}',
+                                      'Precio: RD\$ ${item.product.price.toStringAsFixed(2)} | ITBIS: RD\$ ${_itemItbis(item).toStringAsFixed(2)}',
                                     ),
                                   ],
                                 ),
@@ -578,7 +600,7 @@ class _EmitInvoiceScreenState extends State<EmitInvoiceScreen> {
                                 ],
                               ),
                               Text(
-                                'RD\$ ${item.total.toStringAsFixed(2)}',
+                                'RD\$ ${_itemTotal(item).toStringAsFixed(2)}',
                                 style: const TextStyle(
                                   fontWeight: FontWeight.bold,
                                 ),
@@ -593,7 +615,7 @@ class _EmitInvoiceScreenState extends State<EmitInvoiceScreen> {
 
             // Resumen de Totales
             Card(
-              color: Colors.grey.shade100,
+              color: Theme.of(context).colorScheme.surfaceContainerHigh,
               elevation: 2,
               child: Padding(
                 padding: const EdgeInsets.all(16.0),
@@ -633,10 +655,10 @@ class _EmitInvoiceScreenState extends State<EmitInvoiceScreen> {
                         ),
                         Text(
                           'RD\$ ${_total.toStringAsFixed(2)}',
-                          style: const TextStyle(
+                          style: TextStyle(
                             fontSize: 20,
                             fontWeight: FontWeight.bold,
-                            color: Colors.blueAccent,
+                            color: Theme.of(context).colorScheme.primary,
                           ),
                         ),
                       ],

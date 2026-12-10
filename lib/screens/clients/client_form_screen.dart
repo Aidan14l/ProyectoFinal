@@ -77,7 +77,7 @@ class _ClientFormScreenState extends State<ClientFormScreen> {
     if (!mounted) return;
 
     ScaffoldMessenger.of(context)
-        .showSnackBar(SnackBar(content: Text(message), backgroundColor: color));
+        .showSnackBar(SnackBar(content: Text(message)));
   }
 
   /// Consultar RNC en la DGII.

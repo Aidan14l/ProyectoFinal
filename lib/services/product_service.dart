@@ -1,3 +1,4 @@
+import '../core/network/api_exception.dart';
 import '../core/network/api_client.dart';
 import '../models/product_model.dart';
 
@@ -11,10 +12,15 @@ class ProductService {
   Future<List<ProductModel>> getProducts({String? query}) async {
     final queryParams = query != null && query.isNotEmpty ? {'q': query} : null;
 
-    final response = await _apiClient.get(
-      '/productos',
-      queryParameters: queryParams,
-    );
+    dynamic response;
+    try {
+      response = await _apiClient.get('/productos', queryParameters: queryParams);
+    } on ApiException catch (e) {
+      if (!e.isNetworkError || queryParams == null) rethrow;
+      final all = await getProducts();
+      final needle = query!.trim().toLowerCase();
+      return all.where((item) => [item.name, item.code].any((value) => value.toLowerCase().contains(needle))).toList();
+    }
 
     List dynamicList = [];
 

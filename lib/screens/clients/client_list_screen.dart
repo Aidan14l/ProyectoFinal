@@ -37,11 +37,13 @@ class _ClientListScreenState extends State<ClientListScreen> {
 
     try {
       final list = await _clientService.getClients(query: query);
+      if (!mounted) return;
       setState(() {
         _clients = list;
         _isLoading = false;
       });
     } catch (e) {
+      if (!mounted) return;
       setState(() {
         _error = e.toString();
         _isLoading = false;
@@ -80,7 +82,7 @@ class _ClientListScreenState extends State<ClientListScreen> {
         _fetchClients(_searchController.text);
       } catch (e) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Error al eliminar: $e'), backgroundColor: Colors.red),
+          SnackBar(content: Text('Error al eliminar: $e'),),
         );
       }
     }
