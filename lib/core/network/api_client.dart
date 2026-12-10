@@ -31,8 +31,7 @@ class ApiClient {
         : 'No hay conexión con el servidor. Compruebe internet e inténtelo nuevamente.', isNetworkError: true);
   }
 
-  // Shared by every ApiClient instance in this isolate. Reserve before sending,
-  // including failed/uncertain requests, so concurrent calls cannot exceed limits.
+  
   static final _allCalls = <DateTime>[];
   static final _loginCalls = <DateTime>[];
   static final _emissions = <DateTime>[];
@@ -117,7 +116,7 @@ class ApiClient {
   }
 
 
-  /// Obtener encabezados según el tipo de autenticación.
+  
   Future<Map<String, String>> _getHeaders({
     bool isMultipart = false,
     bool useMatricula = false,
@@ -192,7 +191,7 @@ class ApiClient {
     }
   }
 
-  /// GET
+  
   Future<dynamic> get(
     String endpoint, {
     Map<String, String>? queryParameters,
